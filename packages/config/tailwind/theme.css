@@ -1,0 +1,22 @@
+/*
+ * Shared Tailwind CSS v4 theme for every web zone.
+ * Import it in each zone's global stylesheet, after `@import "tailwindcss";`.
+ */
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  /* Brand: deep teal, used for primary actions and the active navigation item. */
+  --color-brand-50: oklch(0.97 0.02 195);
+  --color-brand-100: oklch(0.93 0.04 195);
+  --color-brand-200: oklch(0.86 0.07 195);
+  --color-brand-300: oklch(0.77 0.1 195);
+  --color-brand-400: oklch(0.66 0.11 195);
+  --color-brand-500: oklch(0.56 0.1 195);
+  --color-brand-600: oklch(0.48 0.09 195);
+  --color-brand-700: oklch(0.41 0.08 195);
+  --color-brand-800: oklch(0.34 0.06 195);
+  --color-brand-900: oklch(0.28 0.05 195);
+
+  --radius-card: 0.75rem;
+}

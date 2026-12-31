@@ -8,13 +8,20 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+    "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude"
   },
   "devDependencies": {
-    "turbo": "^2.11.18"
+    "@mini-erp/config": "workspace:*",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "turbo": "^2.11.18",
+    "typescript": "~6.0.3"
   },
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "pnpm@10.34.11"
+  "packageManager": "pnpm@10.34.11",
+  "prettier": "@mini-erp/config/prettier"
 }
