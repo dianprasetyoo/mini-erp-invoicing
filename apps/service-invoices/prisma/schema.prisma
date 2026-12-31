@@ -1,0 +1,82 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["invoices"]
+}
+
+// same values as InvoiceStatus in @mini-erp/contracts, overdue is derived and not stored
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  CANCELLED
+
+  @@map("invoice_status")
+  @@schema("invoices")
+}
+
+model Invoice {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  // shown as INV-000123, a sequence keeps it unique even when two are created at once
+  invoiceNo    Int           @unique @default(autoincrement()) @map("invoice_no")
+  // customer lives in service-customers, so no foreign key, the name is copied at creation
+  customerId   String        @map("customer_id") @db.Uuid
+  customerName String        @map("customer_name") @db.VarChar(150)
+  status       InvoiceStatus @default(DRAFT)
+  issueDate    DateTime      @map("issue_date") @db.Date
+  dueDate      DateTime      @map("due_date") @db.Date
+  // recalculated from the items on every change, never taken from the client
+  totalAmount  Decimal       @default(0) @map("total_amount") @db.Decimal(18, 2)
+  notes        String?
+  createdById  String        @map("created_by_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  items   InvoiceItem[]
+  history InvoiceStatusHistory[]
+
+  @@index([status, dueDate])
+  @@index([customerId])
+  @@index([issueDate])
+  @@map("invoices")
+  @@schema("invoices")
+}
+
+model InvoiceItem {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  invoiceId   String  @map("invoice_id") @db.Uuid
+  description String  @db.VarChar(255)
+  quantity    Int
+  unitPrice   Decimal @map("unit_price") @db.Decimal(18, 2)
+  // quantity x unit_price, stored so totals and reports don't recompute it
+  amount      Decimal @db.Decimal(18, 2)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+  @@schema("invoices")
+}
+
+model InvoiceStatusHistory {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  invoiceId   String         @map("invoice_id") @db.Uuid
+  // null on the first row, when the invoice is created as DRAFT
+  fromStatus  InvoiceStatus? @map("from_status")
+  toStatus    InvoiceStatus  @map("to_status")
+  note        String?
+  changedById String         @map("changed_by_id") @db.Uuid
+  changedAt   DateTime       @default(now()) @map("changed_at") @db.Timestamptz(3)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, changedAt])
+  @@map("invoice_status_histories")
+  @@schema("invoices")
+}
