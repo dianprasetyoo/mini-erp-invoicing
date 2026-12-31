@@ -1,0 +1,36 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import type { Paginated, PaginationQuery } from '@mini-erp/contracts';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, Max, Min } from 'class-validator';
+
+export class PaginationQueryDto implements PaginationQuery {
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page = 1;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 20;
+}
+
+export function toSkipTake({ page, limit }: PaginationQueryDto): { skip: number; take: number } {
+  return { skip: (page - 1) * limit, take: limit };
+}
+
+export function paginate<T>(
+  data: T[],
+  total: number,
+  { page, limit }: PaginationQueryDto,
+): Paginated<T> {
+  return {
+    data,
+    meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
+}
