@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Shared contracts between the gateway, microservices and web zones: enums, permissions, message patterns and data shapes",
+  "description": "Shared contracts between the gateway, services and web zones: enums, permissions, gateway headers and data shapes",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
