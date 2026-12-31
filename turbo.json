@@ -21,6 +21,13 @@
     "test": {
       "dependsOn": ["^build"],
       "outputs": ["coverage/**"]
+    },
+    "db:deploy": {
+      "cache": false
+    },
+    "db:seed": {
+      "dependsOn": ["^build", "db:deploy"],
+      "cache": false
     }
   }
 }
