@@ -1,4 +1,7 @@
 {
   "extends": "@mini-erp/config/tsconfig/nestjs.json",
-  "include": ["src"]
+  "compilerOptions": {
+    "rootDir": "."
+  },
+  "include": ["src", "prisma", "prisma.config.ts", "vitest.config.ts"]
 }
