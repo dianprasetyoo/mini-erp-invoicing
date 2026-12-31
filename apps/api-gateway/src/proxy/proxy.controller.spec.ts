@@ -27,6 +27,7 @@ beforeAll(async () => {
     req.on('data', (chunk: Buffer) => (body += chunk.toString()));
     req.on('end', () => {
       res.setHeader('content-type', 'application/json');
+      if (req.url === '/health') return void res.end('{"status":"ok"}');
       if (req.url === '/docs-json') {
         return void res.end(
           JSON.stringify({
@@ -125,5 +126,15 @@ describe('gateway', () => {
       components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } } },
     });
     expect(JSON.stringify(spec)).not.toContain('gateway-secret');
+  });
+
+  it('reports which services are down in the health check', async () => {
+    const res = await fetch(`${gateway}/health`);
+
+    expect(res.status).toBe(503);
+    await expect(res.json()).resolves.toEqual({
+      status: 'degraded',
+      services: { gateway: 'up', auth: 'up', customers: 'down', invoices: 'up' },
+    });
   });
 });
