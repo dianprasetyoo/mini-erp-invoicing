@@ -8,6 +8,9 @@ build/
 out/
 *.tsbuildinfo
 
+# Prisma clients, rebuilt by `prisma generate` on install
+**/src/generated/
+
 # Turborepo
 .turbo/
 

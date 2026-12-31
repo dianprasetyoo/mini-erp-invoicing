@@ -10,7 +10,11 @@
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "postinstall": "prisma generate",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "@mini-erp/contracts": "workspace:*",
@@ -19,6 +23,8 @@
     "@nestjs/core": "^12.8.0",
     "@nestjs/platform-express": "^12.8.0",
     "@nestjs/swagger": "^12.2.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "reflect-metadata": "^0.2.2",
@@ -31,7 +37,9 @@
     "@swc/core": "^1.16.32",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
+    "dotenv": "^17.4.2",
     "eslint": "^10.17.0",
+    "prisma": "^7.10.1",
     "typescript": "~6.0.3",
     "unplugin-swc": "^2.0.0",
     "vitest": "^5.1.2"

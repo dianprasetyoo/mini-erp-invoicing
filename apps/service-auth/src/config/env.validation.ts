@@ -1,5 +1,5 @@
 import { plainToInstance, Type } from 'class-transformer';
-import { IsIn, IsInt, IsString, Max, Min, MinLength, validateSync } from 'class-validator';
+import { IsIn, IsInt, IsString, IsUrl, Max, Min, MinLength, validateSync } from 'class-validator';
 
 export class Env {
   @IsIn(['development', 'test', 'production'])
@@ -14,6 +14,9 @@ export class Env {
   @IsString()
   @MinLength(32)
   GATEWAY_SECRET!: string;
+
+  @IsUrl({ protocols: ['postgresql', 'postgres'], require_tld: false })
+  DATABASE_URL!: string;
 }
 
 export function validateEnv(config: Record<string, unknown>): Env {
