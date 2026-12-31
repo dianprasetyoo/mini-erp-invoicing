@@ -1,0 +1,29 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["customers"]
+}
+
+model Customer {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  // shown as CUST-00001, a sequence keeps it unique even when two are created at once
+  customerNo Int       @unique @default(autoincrement()) @map("customer_no")
+  name       String    @db.VarChar(150)
+  email      String?   @db.VarChar(254)
+  phone      String?   @db.VarChar(30)
+  address    String?
+  // customers are archived instead of deleted, because invoices keep pointing at them
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([name])
+  @@map("customers")
+  @@schema("customers")
+}
