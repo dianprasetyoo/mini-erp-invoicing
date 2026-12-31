@@ -26,8 +26,19 @@ beforeAll(async () => {
     let body = '';
     req.on('data', (chunk: Buffer) => (body += chunk.toString()));
     req.on('end', () => {
+      res.setHeader('content-type', 'application/json');
+      if (req.url === '/docs-json') {
+        return void res.end(
+          JSON.stringify({
+            openapi: '3.0.0',
+            info: { title: 'Invoices service', version: '1.0' },
+            paths: { '/invoices': {} },
+            components: { securitySchemes: { 'gateway-secret': { type: 'apiKey' } } },
+          }),
+        );
+      }
       received = { url: req.url, headers: req.headers, body };
-      res.writeHead(201, { 'content-type': 'application/json' });
+      res.writeHead(201);
       res.end('{"id":"inv-1"}');
     });
   });
@@ -102,5 +113,17 @@ describe('gateway', () => {
 
     expect(res.status).toBe(503);
     await expect(res.json()).resolves.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+  });
+
+  it('serves a service spec that points Swagger at the gateway with a bearer token', async () => {
+    const res = await fetch(`${gateway.replace('/v1', '')}/specs/invoices`);
+    const spec = (await res.json()) as Record<string, unknown>;
+
+    expect(spec).toMatchObject({
+      servers: [{ url: '/api/v1' }],
+      paths: { '/invoices': {} },
+      components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } } },
+    });
+    expect(JSON.stringify(spec)).not.toContain('gateway-secret');
   });
 });

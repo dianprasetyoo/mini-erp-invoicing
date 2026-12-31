@@ -7,7 +7,7 @@ import type { Env } from '../config/env.validation.js';
 @Injectable()
 export class ProxyService {
   // the first part of the path picks the service: /customers/123 goes to service-customers
-  private readonly services: Record<string, string>;
+  readonly services: Readonly<Record<string, string>>;
 
   constructor(private readonly config: ConfigService<Env, true>) {
     this.services = {

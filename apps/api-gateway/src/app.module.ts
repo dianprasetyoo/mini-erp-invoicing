@@ -4,6 +4,7 @@ import { APP_FILTER } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { type Env, validateEnv } from './config/env.validation.js';
+import { DocsController } from './docs/docs.controller.js';
 import { HealthController } from './health/health.controller.js';
 import { ProxyController } from './proxy/proxy.controller.js';
 import { ProxyService } from './proxy/proxy.service.js';
@@ -18,7 +19,7 @@ import { ProxyService } from './proxy/proxy.service.js';
       }),
     }),
   ],
-  controllers: [HealthController, ProxyController],
+  controllers: [HealthController, DocsController, ProxyController],
   providers: [ProxyService, { provide: APP_FILTER, useClass: HttpExceptionFilter }],
 })
 export class AppModule {}
