@@ -9,7 +9,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-mini_erp}
-      # One login role per microservice, each owning only its own schema.
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_service}
       CUSTOMERS_DB_PASSWORD: ${CUSTOMERS_DB_PASSWORD:-customers_service}
       INVOICES_DB_PASSWORD: ${INVOICES_DB_PASSWORD:-invoices_service}

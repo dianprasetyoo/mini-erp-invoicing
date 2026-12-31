@@ -1,8 +1,5 @@
 #!/bin/sh
-# Runs once, when the PostgreSQL data volume is first created.
-# Creates one schema per microservice, owned by that service's own login role,
-# so a service can never read or write another service's tables.
-# CREATEDB lets each role create the shadow database used by `prisma migrate dev`.
+# only runs on a fresh volume. CREATEDB is for prisma's shadow database.
 set -eu
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<EOSQL

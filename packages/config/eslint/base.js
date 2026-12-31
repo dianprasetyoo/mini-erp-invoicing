@@ -3,7 +3,6 @@ import prettier from 'eslint-config-prettier';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
-/** Shared ESLint rules for every TypeScript package in the monorepo. */
 export default defineConfig(
   globalIgnores(['**/dist/**', '**/.next/**', '**/coverage/**', '**/generated/**']),
   js.configs.recommended,
