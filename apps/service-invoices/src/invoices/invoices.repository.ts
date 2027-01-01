@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { Invoice, Prisma } from '../generated/prisma/client.js';
+import type {
+  Invoice,
+  InvoiceStatus,
+  InvoiceStatusHistory,
+  Prisma,
+} from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { InvoiceWithItems } from './invoice.mapper.js';
 
@@ -43,6 +48,27 @@ export class LockedInvoice {
   async setTotal(invoiceId: string, totalAmount: Prisma.Decimal): Promise<void> {
     await this.tx.invoice.update({ where: { id: invoiceId }, data: { totalAmount } });
   }
+
+  // the status and its history row are written in the same transaction, so they never disagree
+  async changeStatus(
+    invoiceId: string,
+    change: { from: InvoiceStatus; to: InvoiceStatus; changedById: string; note: string | null },
+  ): Promise<void> {
+    await this.tx.invoice.update({
+      where: { id: invoiceId },
+      data: {
+        status: change.to,
+        history: {
+          create: {
+            fromStatus: change.from,
+            toStatus: change.to,
+            changedById: change.changedById,
+            note: change.note,
+          },
+        },
+      },
+    });
+  }
 }
 
 @Injectable()
@@ -70,6 +96,14 @@ export class InvoicesRepository {
       data,
     });
     return count === 1;
+  }
+
+  async findHistory(invoiceId: string): Promise<InvoiceStatusHistory[] | null> {
+    const invoice = await this.prisma.invoice.findUnique({
+      where: { id: invoiceId },
+      select: { history: { orderBy: [{ changedAt: 'asc' }, { id: 'asc' }] } },
+    });
+    return invoice?.history ?? null;
   }
 
   async findMany(params: {

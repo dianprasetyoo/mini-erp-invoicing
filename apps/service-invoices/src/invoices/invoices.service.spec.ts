@@ -91,6 +91,7 @@ describe('InvoicesService', () => {
     findById: ReturnType<typeof vi.fn>;
     updateDraft: ReturnType<typeof vi.fn>;
     withLock: ReturnType<typeof vi.fn>;
+    findHistory: ReturnType<typeof vi.fn>;
   };
   let lock: {
     lock: ReturnType<typeof vi.fn>;
@@ -99,6 +100,7 @@ describe('InvoicesService', () => {
     updateItem: ReturnType<typeof vi.fn>;
     deleteItem: ReturnType<typeof vi.fn>;
     setTotal: ReturnType<typeof vi.fn>;
+    changeStatus: ReturnType<typeof vi.fn>;
   };
   let customers: { getActiveCustomer: ReturnType<typeof vi.fn> };
   let service: InvoicesService;
@@ -112,6 +114,7 @@ describe('InvoicesService', () => {
       findById: vi.fn(),
       updateDraft: vi.fn().mockResolvedValue(true),
       withLock: vi.fn((work: (l: typeof lock) => Promise<unknown>) => work(lock)),
+      findHistory: vi.fn(),
     };
     lock = {
       lock: vi.fn().mockResolvedValue(stored()),
@@ -120,6 +123,7 @@ describe('InvoicesService', () => {
       updateItem: vi.fn(),
       deleteItem: vi.fn(),
       setTotal: vi.fn(),
+      changeStatus: vi.fn(),
     };
     customers = {
       getActiveCustomer: vi.fn().mockResolvedValue({ id: 'c1', name: 'PT Samudra Logistik' }),
@@ -469,6 +473,132 @@ describe('InvoicesService', () => {
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(lock.setTotal).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('status actions', () => {
+    const codeOf = (error: unknown) =>
+      ((error as ConflictException).getResponse() as { code: string }).code;
+
+    it('sends a draft and writes who did it, with the note', async () => {
+      await service.send('i1', { note: 'Emailed to finance' }, 'u2');
+
+      expect(lock.changeStatus).toHaveBeenCalledWith('i1', {
+        from: 'DRAFT',
+        to: 'SENT',
+        changedById: 'u2',
+        note: 'Emailed to finance',
+      });
+    });
+
+    it('stores a missing note as null', async () => {
+      await service.send('i1', {}, 'u2');
+
+      expect(lock.changeStatus).toHaveBeenCalledWith('i1', expect.objectContaining({ note: null }));
+    });
+
+    it('refuses to send a draft without items', async () => {
+      lock.lock.mockResolvedValue(stored({ items: [] }));
+
+      const error = await service.send('i1', {}, 'u2').catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('INVOICE_HAS_NO_ITEMS');
+      expect(lock.changeStatus).not.toHaveBeenCalled();
+    });
+
+    it('marks a sent invoice as paid', async () => {
+      lock.lock.mockResolvedValue(stored({ status: 'SENT' }));
+
+      await service.markPaid('i1', {}, 'u1');
+
+      expect(lock.changeStatus).toHaveBeenCalledWith(
+        'i1',
+        expect.objectContaining({ from: 'SENT', to: 'PAID' }),
+      );
+    });
+
+    it('refuses to mark a draft as paid', async () => {
+      const error = await service.markPaid('i1', {}, 'u1').catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('INVALID_STATUS_TRANSITION');
+      expect(lock.changeStatus).not.toHaveBeenCalled();
+    });
+
+    it.each(['DRAFT', 'SENT'] as const)('cancels a %s invoice', async (status) => {
+      lock.lock.mockResolvedValue(stored({ status }));
+
+      await service.cancel('i1', { note: 'Shipment cancelled' }, 'u1');
+
+      expect(lock.changeStatus).toHaveBeenCalledWith(
+        'i1',
+        expect.objectContaining({ from: status, to: 'CANCELLED' }),
+      );
+    });
+
+    it.each(['PAID', 'CANCELLED'] as const)('cannot cancel a %s invoice', async (status) => {
+      lock.lock.mockResolvedValue(stored({ status }));
+
+      const error = await service.cancel('i1', {}, 'u1').catch((e: unknown) => e);
+
+      expect(codeOf(error)).toBe('INVALID_STATUS_TRANSITION');
+    });
+
+    it('throws NOT_FOUND for an unknown invoice', async () => {
+      lock.lock.mockResolvedValue(null);
+
+      await expect(service.send('missing', {}, 'u1')).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('history', () => {
+    it('returns the changes in order', async () => {
+      repo.findHistory.mockResolvedValue([
+        {
+          id: 'h1',
+          invoiceId: 'i1',
+          fromStatus: null,
+          toStatus: 'DRAFT',
+          note: null,
+          changedById: 'u1',
+          changedAt: new Date('2027-01-02T03:00:00.000Z'),
+        },
+        {
+          id: 'h2',
+          invoiceId: 'i1',
+          fromStatus: 'DRAFT',
+          toStatus: 'SENT',
+          note: 'Emailed',
+          changedById: 'u2',
+          changedAt: new Date('2027-01-03T03:00:00.000Z'),
+        },
+      ]);
+
+      const history = await service.history('i1');
+
+      expect(history).toEqual([
+        {
+          id: 'h1',
+          fromStatus: null,
+          toStatus: 'DRAFT',
+          note: null,
+          changedById: 'u1',
+          changedAt: '2027-01-02T03:00:00.000Z',
+        },
+        {
+          id: 'h2',
+          fromStatus: 'DRAFT',
+          toStatus: 'SENT',
+          note: 'Emailed',
+          changedById: 'u2',
+          changedAt: '2027-01-03T03:00:00.000Z',
+        },
+      ]);
+    });
+
+    it('throws NOT_FOUND for an unknown invoice', async () => {
+      repo.findHistory.mockResolvedValue(null);
+
+      await expect(service.history('missing')).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

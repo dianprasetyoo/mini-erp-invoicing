@@ -4,6 +4,7 @@ import {
   type InvoiceDetail,
   type InvoiceItem,
   type InvoiceStatus,
+  type InvoiceStatusChange,
   type InvoiceSummary,
   type Paginated,
 } from '@mini-erp/contracts';
@@ -86,4 +87,29 @@ export class InvoiceListResponse implements Paginated<InvoiceSummary> {
 
   @ApiProperty({ type: PaginationMetaResponse })
   meta!: PaginationMetaResponse;
+}
+
+export class InvoiceStatusChangeResponse implements InvoiceStatusChange {
+  @ApiProperty({ example: '01940000-0000-7000-8004-000000000001' })
+  id!: string;
+
+  @ApiProperty({
+    enum: INVOICE_STATUSES,
+    nullable: true,
+    example: 'DRAFT',
+    description: 'null on the first row, when the invoice was created',
+  })
+  fromStatus!: InvoiceStatus | null;
+
+  @ApiProperty({ enum: INVOICE_STATUSES, example: 'SENT' })
+  toStatus!: InvoiceStatus;
+
+  @ApiProperty({ type: String, nullable: true, example: 'Sent to finance@samudra.co.id' })
+  note!: string | null;
+
+  @ApiProperty({ example: '01940000-0000-7000-8000-000000000001' })
+  changedById!: string;
+
+  @ApiProperty({ example: '2027-01-02T08:00:00.000Z' })
+  changedAt!: string;
 }

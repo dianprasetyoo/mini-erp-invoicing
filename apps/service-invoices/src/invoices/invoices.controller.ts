@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -24,9 +26,14 @@ import { Permission } from '@mini-erp/contracts';
 import { RequirePermission } from '../common/decorators/require-permission.decorator.js';
 import { UserId } from '../common/decorators/user-id.decorator.js';
 import { UserPermissions } from '../common/decorators/user-permissions.decorator.js';
+import { ChangeStatusDto } from './dto/change-status.dto.js';
 import { CreateInvoiceItemDto } from './dto/create-invoice-item.dto.js';
 import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
-import { InvoiceDetailResponse, InvoiceListResponse } from './dto/invoice.response.js';
+import {
+  InvoiceDetailResponse,
+  InvoiceListResponse,
+  InvoiceStatusChangeResponse,
+} from './dto/invoice.response.js';
 import { ListInvoicesQueryDto } from './dto/list-invoices.query.js';
 import { UpdateInvoiceItemDto } from './dto/update-invoice-item.dto.js';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto.js';
@@ -149,5 +156,64 @@ export class InvoicesController {
     @Param('itemId', ParseUUIDPipe) itemId: string,
   ): Promise<InvoiceDetailResponse> {
     return this.invoices.deleteItem(id, itemId);
+  }
+
+  @Post(':id/send')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission(Permission.INVOICE_STATUS_SEND)
+  @ApiOperation({
+    summary: 'DRAFT -> SENT',
+    description: 'Needs at least one item. Items can no longer be changed afterwards.',
+  })
+  @ApiOkResponse({ type: InvoiceDetailResponse })
+  @ApiNotFoundResponse({ description: 'No invoice with this id' })
+  @ApiConflictResponse({
+    description: 'INVALID_STATUS_TRANSITION: not a DRAFT, or INVOICE_HAS_NO_ITEMS',
+  })
+  send(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ChangeStatusDto,
+    @UserId() userId: string,
+  ): Promise<InvoiceDetailResponse> {
+    return this.invoices.send(id, body, userId);
+  }
+
+  @Post(':id/mark-paid')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission(Permission.INVOICE_STATUS_SETTLE)
+  @ApiOperation({ summary: 'SENT -> PAID', description: 'PAID is final.' })
+  @ApiOkResponse({ type: InvoiceDetailResponse })
+  @ApiNotFoundResponse({ description: 'No invoice with this id' })
+  @ApiConflictResponse({ description: 'INVALID_STATUS_TRANSITION: the invoice is not SENT' })
+  markPaid(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ChangeStatusDto,
+    @UserId() userId: string,
+  ): Promise<InvoiceDetailResponse> {
+    return this.invoices.markPaid(id, body, userId);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission(Permission.INVOICE_STATUS_SETTLE)
+  @ApiOperation({ summary: 'DRAFT or SENT -> CANCELLED', description: 'CANCELLED is final.' })
+  @ApiOkResponse({ type: InvoiceDetailResponse })
+  @ApiNotFoundResponse({ description: 'No invoice with this id' })
+  @ApiConflictResponse({ description: 'INVALID_STATUS_TRANSITION: already PAID or CANCELLED' })
+  cancel(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ChangeStatusDto,
+    @UserId() userId: string,
+  ): Promise<InvoiceDetailResponse> {
+    return this.invoices.cancel(id, body, userId);
+  }
+
+  @Get(':id/history')
+  @RequirePermission(Permission.INVOICE_READ)
+  @ApiOperation({ summary: 'Every status change of an invoice, oldest first' })
+  @ApiOkResponse({ type: [InvoiceStatusChangeResponse] })
+  @ApiNotFoundResponse({ description: 'No invoice with this id' })
+  history(@Param('id', ParseUUIDPipe) id: string): Promise<InvoiceStatusChangeResponse[]> {
+    return this.invoices.history(id);
   }
 }

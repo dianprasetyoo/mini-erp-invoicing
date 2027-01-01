@@ -1,7 +1,13 @@
-import type { InvoiceDetail, InvoiceItem, InvoiceSummary } from '@mini-erp/contracts';
+import type {
+  InvoiceDetail,
+  InvoiceItem,
+  InvoiceStatusChange,
+  InvoiceSummary,
+} from '@mini-erp/contracts';
 import type {
   Invoice as InvoiceRow,
   InvoiceItem as InvoiceItemRow,
+  InvoiceStatusHistory as StatusHistoryRow,
 } from '../generated/prisma/client.js';
 import { formatInvoiceNumber } from './invoice-number.js';
 import { allowedTransitions, isOverdue } from './invoice-status.js';
@@ -45,5 +51,16 @@ export function toInvoiceDetail(row: InvoiceWithItems, today: Date): InvoiceDeta
     updatedAt: row.updatedAt.toISOString(),
     items: row.items.map(toInvoiceItem),
     allowedTransitions: allowedTransitions({ status: row.status, itemCount: row.items.length }),
+  };
+}
+
+export function toStatusChange(row: StatusHistoryRow): InvoiceStatusChange {
+  return {
+    id: row.id,
+    fromStatus: row.fromStatus,
+    toStatus: row.toStatus,
+    note: row.note,
+    changedById: row.changedById,
+    changedAt: row.changedAt.toISOString(),
   };
 }

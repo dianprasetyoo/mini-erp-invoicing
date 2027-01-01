@@ -3,6 +3,7 @@ import {
   ErrorCode,
   type InvoiceDetail,
   InvoiceStatus,
+  type InvoiceStatusChange,
   type InvoiceSummary,
   type Paginated,
 } from '@mini-erp/contracts';
@@ -10,18 +11,20 @@ import { paginate, toSkipTake } from '../common/pagination/pagination.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { type Caller, CustomersClient } from './customers.client.js';
 import { InvoicesRepository, type LockedInvoice } from './invoices.repository.js';
+import type { ChangeStatusDto } from './dto/change-status.dto.js';
 import type { CreateInvoiceItemDto } from './dto/create-invoice-item.dto.js';
 import type { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import type { ListInvoicesQueryDto } from './dto/list-invoices.query.js';
 import type { UpdateInvoiceItemDto } from './dto/update-invoice-item.dto.js';
 import type { UpdateInvoiceDto } from './dto/update-invoice.dto.js';
 import { parseInvoiceNumber } from './invoice-number.js';
-import { assertEditable } from './invoice-status.js';
+import { assertEditable, assertTransition } from './invoice-status.js';
 import {
   type InvoiceWithItems,
   toInvoiceDetail,
   toInvoiceSummary,
   toIsoDate,
+  toStatusChange,
 } from './invoice.mapper.js';
 import { fitsMoneyColumn, invoiceTotal, lineAmount, type PricedItem } from './invoice-totals.js';
 
@@ -124,6 +127,24 @@ export class InvoicesService {
     });
   }
 
+  send(id: string, dto: ChangeStatusDto, userId: string): Promise<InvoiceDetail> {
+    return this.changeStatus(id, InvoiceStatus.SENT, dto, userId);
+  }
+
+  markPaid(id: string, dto: ChangeStatusDto, userId: string): Promise<InvoiceDetail> {
+    return this.changeStatus(id, InvoiceStatus.PAID, dto, userId);
+  }
+
+  cancel(id: string, dto: ChangeStatusDto, userId: string): Promise<InvoiceDetail> {
+    return this.changeStatus(id, InvoiceStatus.CANCELLED, dto, userId);
+  }
+
+  async history(id: string): Promise<InvoiceStatusChange[]> {
+    const rows = await this.invoices.findHistory(id);
+    if (!rows) throw invoiceNotFound();
+    return rows.map(toStatusChange);
+  }
+
   async list(query: ListInvoicesQueryDto): Promise<Paginated<InvoiceSummary>> {
     const { rows, total } = await this.invoices.findMany({
       where: buildWhere(query),
@@ -155,6 +176,32 @@ export class InvoicesService {
       }
       await lock.setTotal(invoiceId, totalAmount);
       const saved = await lock.reload(invoiceId);
+      if (!saved) throw invoiceNotFound();
+      return saved;
+    });
+    return toInvoiceDetail(row, new Date());
+  }
+
+  // the lock makes sure the rules are checked against the status and items as they are now,
+  // e.g. an item can't be removed while the invoice is being sent
+  private async changeStatus(
+    id: string,
+    to: InvoiceStatus,
+    dto: ChangeStatusDto,
+    userId: string,
+  ): Promise<InvoiceDetail> {
+    const row = await this.invoices.withLock(async (lock) => {
+      const invoice = await lock.lock(id);
+      if (!invoice) throw invoiceNotFound();
+      assertTransition({ status: invoice.status, itemCount: invoice.items.length }, to);
+
+      await lock.changeStatus(id, {
+        from: invoice.status,
+        to,
+        changedById: userId,
+        note: dto.note ?? null,
+      });
+      const saved = await lock.reload(id);
       if (!saved) throw invoiceNotFound();
       return saved;
     });
