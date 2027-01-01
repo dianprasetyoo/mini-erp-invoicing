@@ -5,4 +5,5 @@ export * from './http/gateway-headers.js';
 export * from './types/auth.js';
 export * from './types/common.js';
 export * from './types/customer.js';
+export * from './types/dashboard.js';
 export * from './types/invoice.js';
