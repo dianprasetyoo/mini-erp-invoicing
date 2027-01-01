@@ -3,9 +3,9 @@ import type { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { AccessTokenPayload } from '@mini-erp/contracts';
 import bcrypt from 'bcryptjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../config/env.validation.js';
-import type { AuthRepository, UserWithPermissions } from './auth.repository.js';
+import type { AuthRepository, SessionWithUser, UserWithPermissions } from './auth.repository.js';
 import { AuthService } from './auth.service.js';
 import { TokenService } from './token.service.js';
 
@@ -36,6 +36,8 @@ const repository = {
   findSessionByPreviousHash: vi.fn(),
   rotateSession: vi.fn(),
   revokeSession: vi.fn(),
+  revokeUserSessionByHash: vi.fn(),
+  findUserById: vi.fn(),
 };
 const service = new AuthService(repository as unknown as AuthRepository, tokens);
 
@@ -95,5 +97,172 @@ describe('AuthService.login', () => {
     await expect(service.login({ email: user.email, password: 'Staff123!' })).rejects.toThrow(
       UnauthorizedException,
     );
+  });
+});
+
+const NOW = new Date('2027-01-05T10:00:00Z');
+const seconds = (n: number) => new Date(NOW.getTime() + n * 1000);
+
+// the session as it looks right after the last rotation: "current" is live, "old" was just replaced
+const session = (changes: Partial<SessionWithUser> = {}): SessionWithUser =>
+  ({
+    id: 'session-1',
+    userId: 'user-1',
+    tokenHash: tokens.hash('current'),
+    previousHash: tokens.hash('old'),
+    expiresAt: seconds(3 * 24 * 60 * 60),
+    lastUsedAt: seconds(-10),
+    revokedAt: null,
+    user,
+    ...changes,
+  }) as SessionWithUser;
+
+const errorCode = (promise: Promise<unknown>) =>
+  promise.then(
+    () => 'resolved',
+    (error: UnauthorizedException) => (error.getResponse() as { code: string }).code,
+  );
+
+describe('AuthService.refresh', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+    repository.rotateSession.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('rotates the current token into a new one', async () => {
+    repository.findSessionByTokenHash.mockResolvedValue(session());
+
+    const result = await service.refresh('current');
+
+    expect(result.refreshToken).toBeDefined();
+    expect(result.refreshToken).not.toBe('current');
+    expect(repository.rotateSession).toHaveBeenCalledWith('session-1', tokens.hash('current'), {
+      tokenHash: tokens.hash(result.refreshToken ?? ''),
+      expiresAt: seconds(604800),
+    });
+  });
+
+  it('puts the latest permissions in the new access token', async () => {
+    const promoted = {
+      ...user,
+      role: { code: 'ADMIN', permissions: [{ permission: { code: 'invoice.status.settle' } }] },
+    } as unknown as UserWithPermissions;
+    repository.findSessionByTokenHash.mockResolvedValue(session({ user: promoted }));
+
+    const { accessToken } = await service.refresh('current');
+
+    await expect(jwt.verifyAsync<AccessTokenPayload>(accessToken)).resolves.toMatchObject({
+      sid: 'session-1',
+      role: 'ADMIN',
+      permissions: ['invoice.status.settle'],
+    });
+  });
+
+  it('gives only an access token when a parallel refresh rotated first', async () => {
+    repository.findSessionByTokenHash.mockResolvedValue(session());
+    repository.rotateSession.mockResolvedValue(false);
+
+    const result = await service.refresh('current');
+
+    expect(result.accessToken).toBeDefined();
+    expect(result.refreshToken).toBeUndefined();
+  });
+
+  it('refuses a session that was signed out', async () => {
+    repository.findSessionByTokenHash.mockResolvedValue(session({ revokedAt: seconds(-60) }));
+
+    await expect(errorCode(service.refresh('current'))).resolves.toBe('SESSION_REVOKED');
+    expect(repository.rotateSession).not.toHaveBeenCalled();
+  });
+
+  it('refuses a session that has expired', async () => {
+    repository.findSessionByTokenHash.mockResolvedValue(session({ expiresAt: seconds(-1) }));
+
+    await expect(errorCode(service.refresh('current'))).resolves.toBe('SESSION_REVOKED');
+  });
+
+  it('signs out a user who was deactivated', async () => {
+    const inactive = { ...user, isActive: false } as UserWithPermissions;
+    repository.findSessionByTokenHash.mockResolvedValue(session({ user: inactive }));
+
+    await expect(errorCode(service.refresh('current'))).resolves.toBe('SESSION_REVOKED');
+    expect(repository.revokeSession).toHaveBeenCalledWith('session-1');
+  });
+
+  describe('when the token was already rotated away', () => {
+    beforeEach(() => {
+      repository.findSessionByTokenHash.mockResolvedValue(null);
+    });
+
+    it('still gives an access token within 30 seconds, without rotating again', async () => {
+      repository.findSessionByPreviousHash.mockResolvedValue(session({ lastUsedAt: seconds(-30) }));
+
+      const result = await service.refresh('old');
+
+      expect(result.accessToken).toBeDefined();
+      expect(result.refreshToken).toBeUndefined();
+      expect(repository.rotateSession).not.toHaveBeenCalled();
+      expect(repository.revokeSession).not.toHaveBeenCalled();
+    });
+
+    it('treats it as stolen after 30 seconds and signs the whole session out', async () => {
+      repository.findSessionByPreviousHash.mockResolvedValue(session({ lastUsedAt: seconds(-31) }));
+
+      await expect(errorCode(service.refresh('old'))).resolves.toBe('SESSION_REVOKED');
+      expect(repository.revokeSession).toHaveBeenCalledWith('session-1');
+    });
+
+    it('gives nothing within the grace period if the session was signed out', async () => {
+      repository.findSessionByPreviousHash.mockResolvedValue(
+        session({ lastUsedAt: seconds(-5), revokedAt: seconds(-1) }),
+      );
+
+      await expect(errorCode(service.refresh('old'))).resolves.toBe('SESSION_REVOKED');
+    });
+  });
+
+  it('rejects a token it has never seen', async () => {
+    repository.findSessionByTokenHash.mockResolvedValue(null);
+    repository.findSessionByPreviousHash.mockResolvedValue(null);
+
+    await expect(errorCode(service.refresh('made-up'))).resolves.toBe('UNAUTHORIZED');
+    expect(repository.revokeSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.logout', () => {
+  it("revokes only the caller's session for that token", async () => {
+    await service.logout('user-1', 'current');
+
+    expect(repository.revokeUserSessionByHash).toHaveBeenCalledWith(
+      'user-1',
+      tokens.hash('current'),
+    );
+  });
+});
+
+describe('AuthService.me', () => {
+  it('returns the profile with permissions, without the password hash', async () => {
+    repository.findUserById.mockResolvedValue({ ...user, fullName: 'Budi Santoso' });
+
+    const profile = await service.me('user-1');
+
+    expect(profile).toEqual({
+      id: 'user-1',
+      fullName: 'Budi Santoso',
+      email: 'staff@minierp.test',
+      role: 'STAFF',
+      permissions: ['invoice.read', 'invoice.write'],
+    });
+  });
+
+  it('refuses a deactivated account', async () => {
+    repository.findUserById.mockResolvedValue({ ...user, isActive: false });
+
+    await expect(service.me('user-1')).rejects.toThrow(UnauthorizedException);
   });
 });
