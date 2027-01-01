@@ -15,6 +15,8 @@ describe('validateEnv', () => {
     expect(validateEnv(base)).toMatchObject({
       NODE_ENV: 'development',
       PORT: 4003,
+      CUSTOMERS_SERVICE_URL: 'http://localhost:4002',
+      SERVICE_TIMEOUT_MS: 5000,
     });
   });
 

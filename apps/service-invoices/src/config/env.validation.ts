@@ -17,6 +17,15 @@ export class Env {
 
   @IsUrl({ protocols: ['postgresql', 'postgres'], require_tld: false })
   DATABASE_URL!: string;
+
+  // used to check the customer and copy its name when an invoice is created
+  @IsUrl({ require_tld: false })
+  CUSTOMERS_SERVICE_URL = 'http://localhost:4002';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(100)
+  SERVICE_TIMEOUT_MS: number = 5000;
 }
 
 export function validateEnv(config: Record<string, unknown>): Env {
