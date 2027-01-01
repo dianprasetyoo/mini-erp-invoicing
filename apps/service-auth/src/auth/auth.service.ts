@@ -4,6 +4,7 @@ import {
   ErrorCode,
   type Permission,
   type RefreshedTokens,
+  type UserProfile,
 } from '@mini-erp/contracts';
 import bcrypt from 'bcryptjs';
 import {
@@ -91,6 +92,30 @@ export class AuthService {
     // an old token came back after it was replaced, so someone else has a copy of it
     await this.repository.revokeSession(rotatedAway.id);
     throw sessionRevoked('This session was signed out because an old refresh token was reused');
+  }
+
+  // only the caller's own session, the refresh token alone isn't enough to sign someone else out
+  async logout(userId: string, refreshToken: string): Promise<void> {
+    await this.repository.revokeUserSessionByHash(userId, this.tokens.hash(refreshToken));
+  }
+
+  async me(userId: string): Promise<UserProfile> {
+    const user = await this.repository.findUserById(userId);
+
+    if (!user?.isActive) {
+      throw new UnauthorizedException({
+        code: ErrorCode.UNAUTHORIZED,
+        message: 'This account no longer exists or has been deactivated',
+      });
+    }
+
+    return {
+      id: user.id,
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role.code,
+      permissions: permissionsOf(user),
+    };
   }
 
   private async ensureUsable(session: SessionWithUser): Promise<void> {

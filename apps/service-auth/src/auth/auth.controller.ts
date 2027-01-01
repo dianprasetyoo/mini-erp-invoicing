@@ -1,15 +1,18 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { UserId } from '../common/decorators/user-id.decorator.js';
 import { AuthService } from './auth.service.js';
 import { AuthTokensResponse, RefreshedTokensResponse } from './dto/auth-tokens.response.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
+import { UserProfileResponse } from './dto/user-profile.response.js';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -39,5 +42,24 @@ export class AuthController {
   })
   refresh(@Body() body: RefreshTokenDto): Promise<RefreshedTokensResponse> {
     return this.auth.refresh(body.refreshToken);
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Sign out this device',
+    description: 'Revokes the session of the given refresh token. Other devices stay signed in.',
+  })
+  @ApiNoContentResponse({ description: 'Signed out, also when the session was already gone' })
+  logout(@UserId() userId: string, @Body() body: RefreshTokenDto): Promise<void> {
+    return this.auth.logout(userId, body.refreshToken);
+  }
+
+  @Get('me')
+  @ApiOperation({ summary: 'The signed-in user with their role and permissions' })
+  @ApiOkResponse({ type: UserProfileResponse })
+  @ApiUnauthorizedResponse({ description: 'The account was removed or deactivated' })
+  me(@UserId() userId: string): Promise<UserProfileResponse> {
+    return this.auth.me(userId);
   }
 }
