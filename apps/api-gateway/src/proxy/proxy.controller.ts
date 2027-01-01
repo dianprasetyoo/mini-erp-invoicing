@@ -1,17 +1,8 @@
-import {
-  All,
-  Controller,
-  HttpException,
-  HttpStatus,
-  Param,
-  Req,
-  Res,
-  UnauthorizedException,
-} from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { All, Controller, HttpException, HttpStatus, Param, Req, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { type AccessTokenPayload, ErrorCode } from '@mini-erp/contracts';
+import { ErrorCode } from '@mini-erp/contracts';
 import type { Request, Response } from 'express';
+import { AccessTokenVerifier } from './access-token.js';
 import { LoginLimiter } from './login-limiter.js';
 import { ProxyService } from './proxy.service.js';
 
@@ -22,7 +13,7 @@ const PUBLIC_ROUTES = ['POST /auth/login', 'POST /auth/refresh'];
 @Controller()
 export class ProxyController {
   constructor(
-    private readonly jwt: JwtService,
+    private readonly tokens: AccessTokenVerifier,
     private readonly proxy: ProxyService,
     private readonly loginLimiter: LoginLimiter,
   ) {}
@@ -38,7 +29,7 @@ export class ProxyController {
     if (route === 'POST /auth/login') this.limitLogin(req, res);
 
     const isPublic = PUBLIC_ROUTES.includes(route);
-    const user = isPublic ? undefined : await this.verify(req.header('authorization'));
+    const user = isPublic ? undefined : await this.tokens.verify(req.header('authorization'));
 
     const { status, body } = await this.proxy.forward(req, path, user);
     res.status(status).type('application/json').send(body);
@@ -60,21 +51,6 @@ export class ProxyController {
         },
         HttpStatus.TOO_MANY_REQUESTS,
       );
-    }
-  }
-
-  private async verify(authorization?: string): Promise<AccessTokenPayload> {
-    const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
-
-    try {
-      return await this.jwt.verifyAsync<AccessTokenPayload>(token ?? '');
-    } catch (error) {
-      const expired = error instanceof Error && error.name === 'TokenExpiredError';
-      throw new UnauthorizedException({
-        code: ErrorCode.UNAUTHORIZED,
-        // the web middleware refreshes the token when it sees this message
-        message: expired ? 'Access token expired' : 'Missing or invalid access token',
-      });
     }
   }
 }

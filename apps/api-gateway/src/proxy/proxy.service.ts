@@ -17,39 +17,52 @@ export class ProxyService {
     };
   }
 
-  async forward(
+  forward(
     req: Request,
     path: string,
     user?: AccessTokenPayload,
   ): Promise<{ status: number; body: string }> {
-    const service = path.split('/')[1] ?? '';
+    const query = req.originalUrl.split('?')[1];
+    return this.request(path.split('/')[1] ?? '', path, {
+      method: req.method,
+      user,
+      body: req.body as unknown,
+      query,
+    });
+  }
+
+  async request(
+    service: string,
+    path: string,
+    options: { method?: string; user?: AccessTokenPayload; body?: unknown; query?: string } = {},
+  ): Promise<{ status: number; body: string }> {
     const baseUrl = this.services[service];
+    const method = options.method ?? 'GET';
 
     if (!baseUrl) {
       throw new NotFoundException({
         code: ErrorCode.NOT_FOUND,
-        message: `Cannot ${req.method} ${path}`,
+        message: `Cannot ${method} ${path}`,
       });
     }
 
-    const query = req.originalUrl.split('?')[1];
-    const url = `${baseUrl}${path}${query ? `?${query}` : ''}`;
+    const url = `${baseUrl}${path}${options.query ? `?${options.query}` : ''}`;
 
     // built from scratch, so identity headers sent by the browser are never passed on
     const headers: Record<string, string> = {
       'content-type': 'application/json',
       [GatewayHeader.SECRET]: this.config.get('GATEWAY_SECRET', { infer: true }),
     };
-    if (user) {
-      headers[GatewayHeader.USER_ID] = user.sub;
-      headers[GatewayHeader.USER_PERMISSIONS] = user.permissions.join(',');
+    if (options.user) {
+      headers[GatewayHeader.USER_ID] = options.user.sub;
+      headers[GatewayHeader.USER_PERMISSIONS] = options.user.permissions.join(',');
     }
 
     try {
       const response = await fetch(url, {
-        method: req.method,
+        method,
         headers,
-        body: req.body === undefined ? undefined : JSON.stringify(req.body),
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
         signal: AbortSignal.timeout(this.config.get('SERVICE_TIMEOUT_MS', { infer: true })),
       });
       return { status: response.status, body: await response.text() };
