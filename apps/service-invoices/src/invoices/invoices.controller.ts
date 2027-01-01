@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -14,9 +24,11 @@ import { Permission } from '@mini-erp/contracts';
 import { RequirePermission } from '../common/decorators/require-permission.decorator.js';
 import { UserId } from '../common/decorators/user-id.decorator.js';
 import { UserPermissions } from '../common/decorators/user-permissions.decorator.js';
+import { CreateInvoiceItemDto } from './dto/create-invoice-item.dto.js';
 import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import { InvoiceDetailResponse, InvoiceListResponse } from './dto/invoice.response.js';
 import { ListInvoicesQueryDto } from './dto/list-invoices.query.js';
+import { UpdateInvoiceItemDto } from './dto/update-invoice-item.dto.js';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto.js';
 import { InvoicesService } from './invoices.service.js';
 
@@ -86,5 +98,56 @@ export class InvoicesController {
     @UserPermissions() permissions: string[],
   ): Promise<InvoiceDetailResponse> {
     return this.invoices.update(id, body, { userId, permissions });
+  }
+
+  @Post(':id/items')
+  @RequirePermission(Permission.INVOICE_WRITE)
+  @ApiOperation({
+    summary: 'Add an item to a DRAFT invoice',
+    description: 'The total is recalculated.',
+  })
+  @ApiCreatedResponse({ type: InvoiceDetailResponse, description: 'The invoice with the new item' })
+  @ApiBadRequestResponse({ description: 'Validation failed' })
+  @ApiNotFoundResponse({ description: 'No invoice with this id' })
+  @ApiConflictResponse({ description: 'INVOICE_NOT_EDITABLE: the invoice is not a DRAFT' })
+  addItem(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CreateInvoiceItemDto,
+  ): Promise<InvoiceDetailResponse> {
+    return this.invoices.addItem(id, body);
+  }
+
+  @Patch(':id/items/:itemId')
+  @RequirePermission(Permission.INVOICE_WRITE)
+  @ApiOperation({
+    summary: 'Change an item of a DRAFT invoice',
+    description: 'Only the fields sent are changed. The total is recalculated.',
+  })
+  @ApiOkResponse({ type: InvoiceDetailResponse })
+  @ApiBadRequestResponse({ description: 'Validation failed' })
+  @ApiNotFoundResponse({ description: 'No invoice with this id, or no such item on it' })
+  @ApiConflictResponse({ description: 'INVOICE_NOT_EDITABLE: the invoice is not a DRAFT' })
+  updateItem(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Body() body: UpdateInvoiceItemDto,
+  ): Promise<InvoiceDetailResponse> {
+    return this.invoices.updateItem(id, itemId, body);
+  }
+
+  @Delete(':id/items/:itemId')
+  @RequirePermission(Permission.INVOICE_WRITE)
+  @ApiOperation({
+    summary: 'Remove an item from a DRAFT invoice',
+    description: 'The total is recalculated.',
+  })
+  @ApiOkResponse({ type: InvoiceDetailResponse, description: 'The invoice without the item' })
+  @ApiNotFoundResponse({ description: 'No invoice with this id, or no such item on it' })
+  @ApiConflictResponse({ description: 'INVOICE_NOT_EDITABLE: the invoice is not a DRAFT' })
+  deleteItem(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ): Promise<InvoiceDetailResponse> {
+    return this.invoices.deleteItem(id, itemId);
   }
 }

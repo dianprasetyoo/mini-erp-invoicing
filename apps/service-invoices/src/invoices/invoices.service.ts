@@ -9,9 +9,11 @@ import {
 import { paginate, toSkipTake } from '../common/pagination/pagination.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { type Caller, CustomersClient } from './customers.client.js';
-import { InvoicesRepository } from './invoices.repository.js';
+import { InvoicesRepository, type LockedInvoice } from './invoices.repository.js';
+import type { CreateInvoiceItemDto } from './dto/create-invoice-item.dto.js';
 import type { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import type { ListInvoicesQueryDto } from './dto/list-invoices.query.js';
+import type { UpdateInvoiceItemDto } from './dto/update-invoice-item.dto.js';
 import type { UpdateInvoiceDto } from './dto/update-invoice.dto.js';
 import { parseInvoiceNumber } from './invoice-number.js';
 import { assertEditable } from './invoice-status.js';
@@ -21,7 +23,7 @@ import {
   toInvoiceSummary,
   toIsoDate,
 } from './invoice.mapper.js';
-import { fitsMoneyColumn, invoiceTotal, lineAmount } from './invoice-totals.js';
+import { fitsMoneyColumn, invoiceTotal, lineAmount, type PricedItem } from './invoice-totals.js';
 
 @Injectable()
 export class InvoicesService {
@@ -94,6 +96,34 @@ export class InvoicesService {
     return this.getById(id);
   }
 
+  addItem(invoiceId: string, dto: CreateInvoiceItemDto): Promise<InvoiceDetail> {
+    return this.changeItems(invoiceId, async (lock, invoice) => {
+      await lock.addItem(invoiceId, { ...dto, amount: lineAmount(dto) });
+      return [...invoice.items, dto];
+    });
+  }
+
+  updateItem(invoiceId: string, itemId: string, dto: UpdateInvoiceItemDto): Promise<InvoiceDetail> {
+    return this.changeItems(invoiceId, async (lock, invoice) => {
+      const item = findItemOrThrow(invoice, itemId);
+      const changed = {
+        description: dto.description ?? item.description,
+        quantity: dto.quantity ?? item.quantity,
+        unitPrice: dto.unitPrice ?? item.unitPrice,
+      };
+      await lock.updateItem(itemId, { ...changed, amount: lineAmount(changed) });
+      return invoice.items.map((other) => (other.id === itemId ? changed : other));
+    });
+  }
+
+  deleteItem(invoiceId: string, itemId: string): Promise<InvoiceDetail> {
+    return this.changeItems(invoiceId, async (lock, invoice) => {
+      findItemOrThrow(invoice, itemId);
+      await lock.deleteItem(itemId);
+      return invoice.items.filter((item) => item.id !== itemId);
+    });
+  }
+
   async list(query: ListInvoicesQueryDto): Promise<Paginated<InvoiceSummary>> {
     const { rows, total } = await this.invoices.findMany({
       where: buildWhere(query),
@@ -108,11 +138,32 @@ export class InvoicesService {
     );
   }
 
+  // runs one item change on a locked DRAFT invoice and saves the new total with it;
+  // anything thrown rolls the whole change back
+  private async changeItems(
+    invoiceId: string,
+    change: (lock: LockedInvoice, invoice: InvoiceWithItems) => Promise<PricedItem[]>,
+  ): Promise<InvoiceDetail> {
+    const row = await this.invoices.withLock(async (lock) => {
+      const invoice = await lock.lock(invoiceId);
+      if (!invoice) throw invoiceNotFound();
+      assertEditable(invoice);
+
+      const totalAmount = invoiceTotal(await change(lock, invoice));
+      if (!fitsMoneyColumn(totalAmount)) {
+        throw validationError({ items: ['the invoice total is too large'] });
+      }
+      await lock.setTotal(invoiceId, totalAmount);
+      const saved = await lock.reload(invoiceId);
+      if (!saved) throw invoiceNotFound();
+      return saved;
+    });
+    return toInvoiceDetail(row, new Date());
+  }
+
   private async findOrThrow(id: string): Promise<InvoiceWithItems> {
     const row = await this.invoices.findById(id);
-    if (!row) {
-      throw new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Invoice not found' });
-    }
+    if (!row) throw invoiceNotFound();
     return row;
   }
 }
@@ -137,6 +188,21 @@ function buildWhere(query: ListInvoicesQueryDto): Prisma.InvoiceWhereInput {
     ];
   }
   return where;
+}
+
+function findItemOrThrow(invoice: InvoiceWithItems, itemId: string) {
+  const item = invoice.items.find((candidate) => candidate.id === itemId);
+  if (!item) {
+    throw new NotFoundException({
+      code: ErrorCode.NOT_FOUND,
+      message: 'This invoice has no item with that id',
+    });
+  }
+  return item;
+}
+
+function invoiceNotFound(): NotFoundException {
+  return new NotFoundException({ code: ErrorCode.NOT_FOUND, message: 'Invoice not found' });
 }
 
 function validationError(details: Record<string, string[]>): BadRequestException {

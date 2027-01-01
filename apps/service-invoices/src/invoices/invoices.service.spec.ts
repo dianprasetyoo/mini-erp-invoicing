@@ -90,6 +90,15 @@ describe('InvoicesService', () => {
     findMany: ReturnType<typeof vi.fn>;
     findById: ReturnType<typeof vi.fn>;
     updateDraft: ReturnType<typeof vi.fn>;
+    withLock: ReturnType<typeof vi.fn>;
+  };
+  let lock: {
+    lock: ReturnType<typeof vi.fn>;
+    reload: ReturnType<typeof vi.fn>;
+    addItem: ReturnType<typeof vi.fn>;
+    updateItem: ReturnType<typeof vi.fn>;
+    deleteItem: ReturnType<typeof vi.fn>;
+    setTotal: ReturnType<typeof vi.fn>;
   };
   let customers: { getActiveCustomer: ReturnType<typeof vi.fn> };
   let service: InvoicesService;
@@ -102,6 +111,15 @@ describe('InvoicesService', () => {
       findMany: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
       findById: vi.fn(),
       updateDraft: vi.fn().mockResolvedValue(true),
+      withLock: vi.fn((work: (l: typeof lock) => Promise<unknown>) => work(lock)),
+    };
+    lock = {
+      lock: vi.fn().mockResolvedValue(stored()),
+      reload: vi.fn().mockResolvedValue(stored()),
+      addItem: vi.fn(),
+      updateItem: vi.fn(),
+      deleteItem: vi.fn(),
+      setTotal: vi.fn(),
     };
     customers = {
       getActiveCustomer: vi.fn().mockResolvedValue({ id: 'c1', name: 'PT Samudra Logistik' }),
@@ -341,6 +359,116 @@ describe('InvoicesService', () => {
       repo.findById.mockResolvedValue(null);
 
       await expect(update({ notes: 'x' })).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('items', () => {
+    const twoItems = () =>
+      stored({
+        totalAmount: new Prisma.Decimal('3250000.50'),
+        items: [
+          {
+            id: 'it1',
+            invoiceId: 'i1',
+            description: 'Sea freight',
+            quantity: 2,
+            unitPrice: new Prisma.Decimal('1500000'),
+            amount: new Prisma.Decimal('3000000'),
+          },
+          {
+            id: 'it2',
+            invoiceId: 'i1',
+            description: 'Handling',
+            quantity: 1,
+            unitPrice: new Prisma.Decimal('250000.50'),
+            amount: new Prisma.Decimal('250000.50'),
+          },
+        ],
+      });
+    const savedTotal = () => (lock.setTotal.mock.calls[0]?.[1] as Prisma.Decimal).toFixed(2);
+
+    beforeEach(() => {
+      lock.lock.mockResolvedValue(twoItems());
+    });
+
+    it('adds an item with its amount and a new total', async () => {
+      await service.addItem('i1', { description: 'Storage', quantity: 3, unitPrice: '100000.00' });
+
+      expect(lock.addItem).toHaveBeenCalledWith('i1', {
+        description: 'Storage',
+        quantity: 3,
+        unitPrice: '100000.00',
+        amount: new Prisma.Decimal('300000'),
+      });
+      expect(savedTotal()).toBe('3550000.50');
+    });
+
+    it('changes only the sent fields of an item and recalculates', async () => {
+      await service.updateItem('i1', 'it1', { quantity: 4 });
+
+      expect(lock.updateItem).toHaveBeenCalledWith('it1', {
+        description: 'Sea freight',
+        quantity: 4,
+        unitPrice: new Prisma.Decimal('1500000'),
+        amount: new Prisma.Decimal('6000000'),
+      });
+      expect(savedTotal()).toBe('6250000.50');
+    });
+
+    it('removes an item and recalculates', async () => {
+      await service.deleteItem('i1', 'it2');
+
+      expect(lock.deleteItem).toHaveBeenCalledWith('it2');
+      expect(savedTotal()).toBe('3000000.00');
+    });
+
+    it('brings the total back to zero when the last item goes', async () => {
+      lock.lock.mockResolvedValue(stored());
+
+      await service.deleteItem('i1', 'it1');
+
+      expect(savedTotal()).toBe('0.00');
+    });
+
+    it('does not touch an item that belongs to another invoice', async () => {
+      await expect(service.deleteItem('i1', 'other-invoice-item')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(service.updateItem('i1', 'other-invoice-item', {})).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(lock.deleteItem).not.toHaveBeenCalled();
+      expect(lock.updateItem).not.toHaveBeenCalled();
+    });
+
+    it.each(['SENT', 'PAID', 'CANCELLED'] as const)(
+      'refuses to change items of a %s invoice',
+      async (status) => {
+        lock.lock.mockResolvedValue(stored({ status }));
+
+        await expect(
+          service.addItem('i1', { description: 'Late', quantity: 1, unitPrice: '1.00' }),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(lock.addItem).not.toHaveBeenCalled();
+        expect(lock.setTotal).not.toHaveBeenCalled();
+      },
+    );
+
+    it('throws NOT_FOUND for an unknown invoice', async () => {
+      lock.lock.mockResolvedValue(null);
+
+      await expect(service.deleteItem('missing', 'it1')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('refuses an item that makes the total too large', async () => {
+      await expect(
+        service.addItem('i1', {
+          description: 'Huge',
+          quantity: 1_000_000,
+          unitPrice: '9999999999999.99',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(lock.setTotal).not.toHaveBeenCalled();
     });
   });
 });
