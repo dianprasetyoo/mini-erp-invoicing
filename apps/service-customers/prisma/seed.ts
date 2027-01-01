@@ -77,9 +77,14 @@ const customerId = (n: number): string => `01940000-0000-7000-8001-${String(n).p
 async function main(): Promise<void> {
   for (const [i, { archived, ...customer }] of customers.entries()) {
     const id = customerId(i + 1);
-    const data = { ...customer, archivedAt: archived ? new Date() : null };
+    const data = { ...customer, customerNo: i + 1, archivedAt: archived ? new Date() : null };
     await prisma.customer.upsert({ where: { id }, update: data, create: { id, ...data } });
   }
+
+  // the numbers are set by hand and upsert still burns one per run, so point the sequence at the last one
+  await prisma.$executeRaw`
+    SELECT setval(pg_get_serial_sequence('customers.customers', 'customer_no'), MAX(customer_no))
+    FROM customers.customers`;
 
   console.log(`customers: ${customers.length} customers`);
 }

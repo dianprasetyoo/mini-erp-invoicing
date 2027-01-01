@@ -118,6 +118,7 @@ async function main(): Promise<void> {
     await prisma.invoice.create({
       data: {
         id: ids[i],
+        invoiceNo: i + 1,
         customerId: customer.id,
         customerName: customer.name,
         status,
@@ -144,6 +145,11 @@ async function main(): Promise<void> {
       },
     });
   }
+
+  // the numbers above were set by hand, so the sequence has to continue after the last one
+  await prisma.$executeRaw`
+    SELECT setval(pg_get_serial_sequence('invoices.invoices', 'invoice_no'), MAX(invoice_no))
+    FROM invoices.invoices`;
 
   console.log(`invoices: ${plan.length} invoices with items and status history`);
 }
