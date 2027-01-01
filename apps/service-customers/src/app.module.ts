@@ -5,12 +5,14 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { GatewayGuard } from './common/guards/gateway.guard.js';
 import { validateEnv } from './config/env.validation.js';
 import { HealthController } from './health/health.controller.js';
+import { CustomersModule } from './customers/customers.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnv }),
     PrismaModule,
+    CustomersModule,
   ],
   controllers: [HealthController],
   providers: [
