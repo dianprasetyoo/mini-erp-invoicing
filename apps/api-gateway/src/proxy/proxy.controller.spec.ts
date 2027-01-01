@@ -137,4 +137,20 @@ describe('gateway', () => {
       services: { gateway: 'up', auth: 'up', customers: 'down', invoices: 'up' },
     });
   });
+
+  it('blocks the sixth login attempt in a minute for the same email', async () => {
+    const attempt = () =>
+      fetch(`${gateway}/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'Guess@Example.com', password: 'wrong' }),
+      });
+
+    for (let i = 0; i < 5; i++) expect((await attempt()).status).toBe(201);
+    const blocked = await attempt();
+
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBe('60');
+    await expect(blocked.json()).resolves.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+  });
 });
