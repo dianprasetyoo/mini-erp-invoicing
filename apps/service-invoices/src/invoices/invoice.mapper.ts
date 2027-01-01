@@ -10,7 +10,7 @@ import { toMoney } from './invoice-totals.js';
 export type InvoiceWithItems = InvoiceRow & { items: InvoiceItemRow[] };
 
 // DATE columns come back as midnight UTC, so the first 10 characters are the calendar day
-const toIsoDate = (date: Date): string => date.toISOString().slice(0, 10);
+export const toIsoDate = (date: Date): string => date.toISOString().slice(0, 10);
 
 export function toInvoiceSummary(row: InvoiceRow, today: Date): InvoiceSummary {
   return {

@@ -1,10 +1,11 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../generated/prisma/client.js';
 import type { CustomersClient } from './customers.client.js';
 import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import { ListInvoicesQueryDto } from './dto/list-invoices.query.js';
+import { UpdateInvoiceDto } from './dto/update-invoice.dto.js';
 import type { InvoiceWithItems } from './invoice.mapper.js';
 import type { InvoicesRepository } from './invoices.repository.js';
 import { InvoicesService } from './invoices.service.js';
@@ -55,8 +56,41 @@ function savedRow(data: Prisma.InvoiceCreateInput): InvoiceWithItems {
   };
 }
 
+function stored(overrides: Partial<InvoiceWithItems> = {}): InvoiceWithItems {
+  return {
+    id: 'i1',
+    invoiceNo: 3,
+    customerId: 'c1',
+    customerName: 'PT Samudra Logistik',
+    status: 'DRAFT',
+    issueDate: new Date('2027-01-02'),
+    dueDate: new Date('2027-02-01'),
+    totalAmount: new Prisma.Decimal('3000000'),
+    notes: null,
+    createdById: 'u1',
+    createdAt: new Date('2027-01-02T03:00:00.000Z'),
+    updatedAt: new Date('2027-01-02T03:00:00.000Z'),
+    items: [
+      {
+        id: 'it1',
+        invoiceId: 'i1',
+        description: 'Sea freight',
+        quantity: 2,
+        unitPrice: new Prisma.Decimal('1500000'),
+        amount: new Prisma.Decimal('3000000'),
+      },
+    ],
+    ...overrides,
+  };
+}
+
 describe('InvoicesService', () => {
-  let repo: { create: ReturnType<typeof vi.fn>; findMany: ReturnType<typeof vi.fn> };
+  let repo: {
+    create: ReturnType<typeof vi.fn>;
+    findMany: ReturnType<typeof vi.fn>;
+    findById: ReturnType<typeof vi.fn>;
+    updateDraft: ReturnType<typeof vi.fn>;
+  };
   let customers: { getActiveCustomer: ReturnType<typeof vi.fn> };
   let service: InvoicesService;
 
@@ -66,6 +100,8 @@ describe('InvoicesService', () => {
     repo = {
       create: vi.fn((data: Prisma.InvoiceCreateInput) => Promise.resolve(savedRow(data))),
       findMany: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
+      findById: vi.fn(),
+      updateDraft: vi.fn().mockResolvedValue(true),
     };
     customers = {
       getActiveCustomer: vi.fn().mockResolvedValue({ id: 'c1', name: 'PT Samudra Logistik' }),
@@ -212,6 +248,99 @@ describe('InvoicesService', () => {
       const result = await list({ page: '2', limit: '20' });
 
       expect(result.meta).toEqual({ page: 2, limit: 20, total: 45, totalPages: 3 });
+    });
+  });
+
+  describe('getById', () => {
+    it('throws NOT_FOUND for an unknown id', async () => {
+      repo.findById.mockResolvedValue(null);
+
+      await expect(service.getById('missing')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('returns the detail with items', async () => {
+      repo.findById.mockResolvedValue(stored());
+
+      const invoice = await service.getById('i1');
+
+      expect(invoice.items).toHaveLength(1);
+      expect(invoice.allowedTransitions).toEqual(['SENT', 'CANCELLED']);
+    });
+  });
+
+  describe('update', () => {
+    const update = (values: Record<string, unknown>) =>
+      service.update('i1', plainToInstance(UpdateInvoiceDto, values), caller);
+
+    beforeEach(() => {
+      repo.findById.mockResolvedValue(stored());
+    });
+
+    it('changes only the fields that were sent', async () => {
+      await update({ dueDate: '2027-03-01', notes: null });
+
+      expect(repo.updateDraft).toHaveBeenCalledWith('i1', {
+        dueDate: new Date('2027-03-01'),
+        notes: null,
+      });
+      expect(customers.getActiveCustomer).not.toHaveBeenCalled();
+    });
+
+    it('checks a new customer and copies its name', async () => {
+      customers.getActiveCustomer.mockResolvedValue({ id: 'c2', name: 'PT Nusantara Bahari' });
+
+      await update({ customerId: 'c2' });
+
+      expect(customers.getActiveCustomer).toHaveBeenCalledWith('c2', caller);
+      expect(repo.updateDraft).toHaveBeenCalledWith('i1', {
+        customerId: 'c2',
+        customerName: 'PT Nusantara Bahari',
+      });
+    });
+
+    it('does not call service-customers when the customer stays the same', async () => {
+      await update({ customerId: 'c1' });
+
+      expect(customers.getActiveCustomer).not.toHaveBeenCalled();
+      expect(repo.updateDraft).not.toHaveBeenCalled();
+    });
+
+    it('compares a new due date with the saved issue date', async () => {
+      const error = await update({ dueDate: '2026-12-31' }).catch((e: unknown) => e);
+
+      expect((error as BadRequestException).getResponse()).toMatchObject({
+        details: { dueDate: ['dueDate must be on or after issueDate'] },
+      });
+      expect(repo.updateDraft).not.toHaveBeenCalled();
+    });
+
+    it('compares a new issue date with the saved due date', async () => {
+      await expect(update({ issueDate: '2027-03-01' })).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it.each(['SENT', 'PAID', 'CANCELLED'] as const)(
+      'refuses to edit a %s invoice',
+      async (status) => {
+        repo.findById.mockResolvedValue(stored({ status }));
+
+        await expect(update({ notes: 'late change' })).rejects.toBeInstanceOf(ConflictException);
+        expect(repo.updateDraft).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses when the invoice was sent between the read and the write', async () => {
+      repo.findById
+        .mockResolvedValueOnce(stored())
+        .mockResolvedValueOnce(stored({ status: 'SENT' }));
+      repo.updateDraft.mockResolvedValue(false);
+
+      await expect(update({ notes: 'too late' })).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('throws NOT_FOUND for an unknown id', async () => {
+      repo.findById.mockResolvedValue(null);
+
+      await expect(update({ notes: 'x' })).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

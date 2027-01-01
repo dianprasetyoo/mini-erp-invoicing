@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
@@ -16,6 +17,7 @@ import { UserPermissions } from '../common/decorators/user-permissions.decorator
 import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import { InvoiceDetailResponse, InvoiceListResponse } from './dto/invoice.response.js';
 import { ListInvoicesQueryDto } from './dto/list-invoices.query.js';
+import { UpdateInvoiceDto } from './dto/update-invoice.dto.js';
 import { InvoicesService } from './invoices.service.js';
 
 @ApiTags('Invoices')
@@ -51,5 +53,38 @@ export class InvoicesController {
   @ApiBadRequestResponse({ description: 'Invalid query parameters' })
   list(@Query() query: ListInvoicesQueryDto): Promise<InvoiceListResponse> {
     return this.invoices.list(query);
+  }
+
+  @Get(':id')
+  @RequirePermission(Permission.INVOICE_READ)
+  @ApiOperation({ summary: 'Get one invoice with its items and the statuses it can move to' })
+  @ApiOkResponse({ type: InvoiceDetailResponse })
+  @ApiBadRequestResponse({ description: 'The id is not a UUID' })
+  @ApiNotFoundResponse({ description: 'No invoice with this id' })
+  get(@Param('id', ParseUUIDPipe) id: string): Promise<InvoiceDetailResponse> {
+    return this.invoices.getById(id);
+  }
+
+  @Patch(':id')
+  @RequirePermission(Permission.INVOICE_WRITE)
+  @ApiOperation({
+    summary: 'Change the customer, dates or notes of a DRAFT invoice',
+    description:
+      'Only the fields sent are changed. A new customer is checked again and its name copied. ' +
+      'Items have their own endpoints.',
+  })
+  @ApiOkResponse({ type: InvoiceDetailResponse })
+  @ApiBadRequestResponse({ description: 'Validation failed, or the customer does not exist' })
+  @ApiNotFoundResponse({ description: 'No invoice with this id' })
+  @ApiConflictResponse({
+    description: 'INVOICE_NOT_EDITABLE: not a DRAFT anymore, or CUSTOMER_ARCHIVED',
+  })
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateInvoiceDto,
+    @UserId() userId: string,
+    @UserPermissions() permissions: string[],
+  ): Promise<InvoiceDetailResponse> {
+    return this.invoices.update(id, body, { userId, permissions });
   }
 }

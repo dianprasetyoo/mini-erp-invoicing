@@ -20,6 +20,15 @@ export class InvoicesRepository {
     return this.prisma.invoice.findUnique({ where: { id }, include: withItems });
   }
 
+  // the status is part of the condition, so an invoice sent a moment ago is not changed
+  async updateDraft(id: string, data: Prisma.InvoiceUpdateManyMutationInput): Promise<boolean> {
+    const { count } = await this.prisma.invoice.updateMany({
+      where: { id, status: 'DRAFT' },
+      data,
+    });
+    return count === 1;
+  }
+
   async findMany(params: {
     where: Prisma.InvoiceWhereInput;
     orderBy: Prisma.InvoiceOrderByWithRelationInput;
