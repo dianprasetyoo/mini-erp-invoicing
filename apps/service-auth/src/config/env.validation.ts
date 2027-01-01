@@ -17,6 +17,21 @@ export class Env {
 
   @IsUrl({ protocols: ['postgresql', 'postgres'], require_tld: false })
   DATABASE_URL!: string;
+
+  // same value as in the gateway, which verifies the tokens signed here
+  @IsString()
+  @MinLength(32)
+  JWT_SECRET!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(60)
+  ACCESS_TOKEN_TTL_SEC: number = 15 * 60;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(60)
+  REFRESH_TOKEN_TTL_SEC: number = 7 * 24 * 60 * 60;
 }
 
 export function validateEnv(config: Record<string, unknown>): Env {

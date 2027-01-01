@@ -4,6 +4,7 @@ import { validateEnv } from './env.validation.js';
 const base = {
   GATEWAY_SECRET: 'a'.repeat(32),
   DATABASE_URL: 'postgresql://auth_service:auth_service@localhost:5432/mini_erp',
+  JWT_SECRET: 'b'.repeat(32),
 };
 
 describe('validateEnv', () => {
@@ -15,6 +16,8 @@ describe('validateEnv', () => {
     expect(validateEnv(base)).toMatchObject({
       NODE_ENV: 'development',
       PORT: 4001,
+      ACCESS_TOKEN_TTL_SEC: 900,
+      REFRESH_TOKEN_TTL_SEC: 604800,
     });
   });
 
