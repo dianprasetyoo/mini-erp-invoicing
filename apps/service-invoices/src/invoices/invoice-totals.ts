@@ -23,3 +23,10 @@ export function invoiceTotal(items: readonly PricedItem[]): Decimal {
 export function toMoney(value: DecimalInput): string {
   return new Prisma.Decimal(value).toFixed(2);
 }
+
+// DECIMAL(18,2) holds 16 digits before the point
+const MAX_MONEY = new Prisma.Decimal('9999999999999999.99');
+
+export function fitsMoneyColumn(value: Decimal): boolean {
+  return value.lte(MAX_MONEY);
+}

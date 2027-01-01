@@ -1,0 +1,217 @@
+import { BadRequestException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Prisma } from '../generated/prisma/client.js';
+import type { CustomersClient } from './customers.client.js';
+import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
+import { ListInvoicesQueryDto } from './dto/list-invoices.query.js';
+import type { InvoiceWithItems } from './invoice.mapper.js';
+import type { InvoicesRepository } from './invoices.repository.js';
+import { InvoicesService } from './invoices.service.js';
+
+const caller = { userId: 'u1', permissions: ['invoice.write', 'customer.read'] };
+
+function createDto(values: Record<string, unknown> = {}): CreateInvoiceDto {
+  return plainToInstance(CreateInvoiceDto, {
+    customerId: 'c1',
+    issueDate: '2027-01-02',
+    dueDate: '2027-02-01',
+    items: [
+      { description: 'Sea freight', quantity: 2, unitPrice: '1500000.00' },
+      { description: 'Handling', quantity: 1, unitPrice: '250000.50' },
+    ],
+    ...values,
+  });
+}
+
+function savedRow(data: Prisma.InvoiceCreateInput): InvoiceWithItems {
+  const items = (data.items?.create ?? []) as {
+    description: string;
+    quantity: number;
+    unitPrice: string;
+    amount: Prisma.Decimal;
+  }[];
+  return {
+    id: 'i1',
+    invoiceNo: 26,
+    customerId: data.customerId,
+    customerName: data.customerName,
+    status: 'DRAFT',
+    issueDate: data.issueDate as Date,
+    dueDate: data.dueDate as Date,
+    totalAmount: new Prisma.Decimal(data.totalAmount as Prisma.Decimal),
+    notes: data.notes ?? null,
+    createdById: data.createdById,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    items: items.map((item, i) => ({
+      id: `it${i}`,
+      invoiceId: 'i1',
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: new Prisma.Decimal(item.unitPrice),
+      amount: item.amount,
+    })),
+  };
+}
+
+describe('InvoicesService', () => {
+  let repo: { create: ReturnType<typeof vi.fn>; findMany: ReturnType<typeof vi.fn> };
+  let customers: { getActiveCustomer: ReturnType<typeof vi.fn> };
+  let service: InvoicesService;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-10T09:00:00.000Z'));
+    repo = {
+      create: vi.fn((data: Prisma.InvoiceCreateInput) => Promise.resolve(savedRow(data))),
+      findMany: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
+    };
+    customers = {
+      getActiveCustomer: vi.fn().mockResolvedValue({ id: 'c1', name: 'PT Samudra Logistik' }),
+    };
+    service = new InvoicesService(
+      repo as unknown as InvoicesRepository,
+      customers as unknown as CustomersClient,
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('create', () => {
+    it('calculates every amount and the total itself', async () => {
+      const invoice = await service.create(createDto(), caller);
+
+      expect(invoice.items.map((item) => item.amount)).toEqual(['3000000.00', '250000.50']);
+      expect(invoice.totalAmount).toBe('3250000.50');
+      expect(invoice.invoiceNumber).toBe('INV-000026');
+      expect(invoice.status).toBe('DRAFT');
+    });
+
+    it('copies the customer name from service-customers, passing the caller on', async () => {
+      await service.create(createDto(), caller);
+
+      expect(customers.getActiveCustomer).toHaveBeenCalledWith('c1', caller);
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ customerId: 'c1', customerName: 'PT Samudra Logistik' }),
+      );
+    });
+
+    it('writes the first history row and remembers who created it', async () => {
+      await service.create(createDto(), caller);
+
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdById: 'u1',
+          history: { create: { fromStatus: null, toStatus: 'DRAFT', changedById: 'u1' } },
+        }),
+      );
+    });
+
+    it('saves a draft without items with a zero total', async () => {
+      const invoice = await service.create(createDto({ items: [] }), caller);
+
+      expect(invoice.totalAmount).toBe('0.00');
+      expect(invoice.allowedTransitions).toEqual(['CANCELLED']);
+    });
+
+    it('rejects a due date before the issue date, without calling other services', async () => {
+      const error = await service
+        .create(createDto({ dueDate: '2027-01-01' }), caller)
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).getResponse()).toMatchObject({
+        details: { dueDate: ['dueDate must be on or after issueDate'] },
+      });
+      expect(customers.getActiveCustomer).not.toHaveBeenCalled();
+      expect(repo.create).not.toHaveBeenCalled();
+    });
+
+    it('accepts a due date on the issue date', async () => {
+      await expect(
+        service.create(createDto({ dueDate: '2027-01-02' }), caller),
+      ).resolves.toBeDefined();
+    });
+
+    it('rejects a total that does not fit the money column', async () => {
+      const dto = createDto({
+        items: [{ description: 'Huge', quantity: 1_000_000, unitPrice: '9999999999999.99' }],
+      });
+
+      await expect(service.create(dto, caller)).rejects.toBeInstanceOf(BadRequestException);
+      expect(repo.create).not.toHaveBeenCalled();
+    });
+
+    it('does not save anything when the customer check fails', async () => {
+      customers.getActiveCustomer.mockRejectedValue(new BadRequestException());
+
+      await expect(service.create(createDto(), caller)).rejects.toBeInstanceOf(BadRequestException);
+      expect(repo.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('list', () => {
+    const list = (values: Record<string, unknown> = {}) =>
+      service.list(plainToInstance(ListInvoicesQueryDto, values));
+    const whereOf = () => (repo.findMany.mock.calls[0]?.[0] as { where: unknown }).where;
+
+    it('sorts by issue date, newest first, by default', async () => {
+      await list();
+
+      expect(repo.findMany).toHaveBeenCalledWith({
+        where: {},
+        orderBy: { issueDate: 'desc' },
+        skip: 0,
+        take: 20,
+      });
+    });
+
+    it('filters by status, customer and issue date range', async () => {
+      await list({
+        status: 'SENT',
+        customerId: 'c1',
+        issueDateFrom: '2027-01-01',
+        issueDateTo: '2027-01-31',
+      });
+
+      expect(whereOf()).toEqual({
+        status: 'SENT',
+        customerId: 'c1',
+        issueDate: { gte: new Date('2027-01-01'), lte: new Date('2027-01-31') },
+      });
+    });
+
+    it('accepts an open-ended date range', async () => {
+      await list({ issueDateFrom: '2027-01-01' });
+
+      expect(whereOf()).toEqual({ issueDate: { gte: new Date('2027-01-01') } });
+    });
+
+    it('searches the customer name', async () => {
+      await list({ search: 'samudra' });
+
+      expect(whereOf()).toEqual({
+        OR: [{ customerName: { contains: 'samudra', mode: 'insensitive' } }],
+      });
+    });
+
+    it('also matches the invoice number when the search looks like one', async () => {
+      await list({ search: 'INV-000012' });
+
+      expect(whereOf()).toEqual({
+        OR: [{ customerName: { contains: 'INV-000012', mode: 'insensitive' } }, { invoiceNo: 12 }],
+      });
+    });
+
+    it('returns pagination meta', async () => {
+      repo.findMany.mockResolvedValue({ rows: [], total: 45 });
+
+      const result = await list({ page: '2', limit: '20' });
+
+      expect(result.meta).toEqual({ page: 2, limit: 20, total: 45, totalPages: 3 });
+    });
+  });
+});
