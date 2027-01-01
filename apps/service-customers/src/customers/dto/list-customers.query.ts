@@ -24,7 +24,7 @@ export class ListCustomersQueryDto extends PaginationQueryDto {
   @IsIn(['asc', 'desc'])
   order: 'asc' | 'desc' = 'desc';
 
-  @ApiPropertyOptional({ default: false })
+  @ApiPropertyOptional({ type: Boolean, default: false })
   // query strings are always text, so "false" has to be turned into a real boolean here
   @Transform(({ value }: { value: unknown }) => value === true || value === 'true')
   @IsOptional()
