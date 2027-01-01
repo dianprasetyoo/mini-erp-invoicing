@@ -32,6 +32,10 @@ const user = {
 const repository = {
   findUserByEmail: vi.fn(),
   createSession: vi.fn(),
+  findSessionByTokenHash: vi.fn(),
+  findSessionByPreviousHash: vi.fn(),
+  rotateSession: vi.fn(),
+  revokeSession: vi.fn(),
 };
 const service = new AuthService(repository as unknown as AuthRepository, tokens);
 
