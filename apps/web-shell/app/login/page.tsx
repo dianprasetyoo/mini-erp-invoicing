@@ -1,8 +1,12 @@
+import { showDemoAccounts } from '@mini-erp/web-core/config';
 import { getSession } from '@mini-erp/web-core/session';
 import { safeNextPath } from '@mini-erp/web-core/zones';
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import { redirect } from 'next/navigation';
+import { demoAccounts } from '@/features/auth/demo-accounts';
 import { LoginForm } from '@/features/auth/LoginForm';
+import { Waves } from '@/features/auth/Waves';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
@@ -13,19 +17,27 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   if (await getSession()) redirect(safeNextPath(nextPath));
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-white">
-            M
-          </span>
-          <h1 className="mt-4 text-xl font-semibold text-gray-900">Sign in to Mini ERP</h1>
-          <p className="mt-1 text-sm text-gray-500">Customers, invoices and your dashboard.</p>
+    <div className="flex min-h-dvh flex-col bg-white">
+      <main className="flex flex-1 items-center justify-center px-6 py-12">
+        <div className="w-full max-w-sm">
+          <Image
+            src="/brand/slm-logo.png"
+            alt="SLM"
+            width={820}
+            height={305}
+            priority
+            className="mx-auto h-auto w-24"
+          />
+          <h1 className="mt-8 text-center text-xl font-semibold text-gray-900">
+            Sign in to Mini ERP
+          </h1>
+          <div className="mt-8">
+            <LoginForm next={nextPath} demoAccounts={showDemoAccounts() ? demoAccounts : []} />
+          </div>
         </div>
-        <div className="rounded-card border border-gray-200 bg-white p-6 shadow-xs">
-          <LoginForm next={nextPath} />
-        </div>
-      </div>
-    </main>
+      </main>
+
+      <Waves className="h-20 w-full sm:h-28 lg:h-36" />
+    </div>
   );
 }

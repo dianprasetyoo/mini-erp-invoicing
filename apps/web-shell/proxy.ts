@@ -7,6 +7,9 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // /customers and /invoices are left to their own zones' proxy, otherwise a refresh would run
-  // twice per request and the second would be spending an already rotated refresh token
-  matcher: ['/((?!_next/static|_next/image|favicon\\.ico|customers(?:/|$)|invoices(?:/|$)).*)'],
+  // twice per request and the second would be spending an already rotated refresh token.
+  // brand/ holds the logo, which the login page shows before anyone is signed in
+  matcher: [
+    '/((?!_next/static|_next/image|favicon\\.ico|brand/|customers(?:/|$)|invoices(?:/|$)).*)',
+  ],
 };

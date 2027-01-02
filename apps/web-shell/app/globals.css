@@ -3,3 +3,4 @@
 
 /* the shared components' classes live in their source, so Tailwind has to scan it */
 @source '../../../packages/ui/src';
+@source '../../../packages/web-core/src';

@@ -9,3 +9,8 @@ export function gatewayUrl(): string {
 export function isProduction(): boolean {
   return process.env.NODE_ENV === 'production';
 }
+
+// the login page lists the seeded accounts so reviewers can sign in without reading the seed
+export function showDemoAccounts(): boolean {
+  return process.env.SHOW_DEMO_ACCOUNTS === 'true';
+}

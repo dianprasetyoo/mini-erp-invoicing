@@ -2,16 +2,21 @@
   /* each zone loads Inter with next/font, which exposes it as --font-inter */
   --font-sans: var(--font-inter), 'Inter', ui-sans-serif, system-ui, sans-serif;
 
-  --color-brand-50: oklch(0.97 0.02 195);
-  --color-brand-100: oklch(0.93 0.04 195);
-  --color-brand-200: oklch(0.86 0.07 195);
-  --color-brand-300: oklch(0.77 0.1 195);
-  --color-brand-400: oklch(0.66 0.11 195);
-  --color-brand-500: oklch(0.56 0.1 195);
-  --color-brand-600: oklch(0.48 0.09 195);
-  --color-brand-700: oklch(0.41 0.08 195);
-  --color-brand-800: oklch(0.34 0.06 195);
-  --color-brand-900: oklch(0.28 0.05 195);
+  /* SLM navy; 600 is the logo's navy (#0a3569) */
+  --color-brand-50: oklch(0.97 0.012 256);
+  --color-brand-100: oklch(0.93 0.025 256);
+  --color-brand-200: oklch(0.86 0.045 256);
+  --color-brand-300: oklch(0.74 0.07 256);
+  --color-brand-400: oklch(0.58 0.095 256);
+  --color-brand-500: oklch(0.45 0.105 256);
+  --color-brand-600: oklch(0.333 0.102 256);
+  --color-brand-700: oklch(0.285 0.09 256);
+  --color-brand-800: oklch(0.24 0.075 256);
+  --color-brand-900: oklch(0.2 0.06 256);
+
+  /* SLM red, from the wave in the logo (#d9241d) */
+  --color-accent-500: oklch(0.57 0.215 28.7);
+  --color-accent-600: oklch(0.51 0.2 28.7);
 
   --radius-card: 0.75rem;
 }

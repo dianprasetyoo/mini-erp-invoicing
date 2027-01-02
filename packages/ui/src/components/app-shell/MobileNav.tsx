@@ -14,7 +14,7 @@ export function MobileNav({ children }: { children: ReactNode }) {
         type="button"
         onClick={() => ref.current?.showModal()}
         aria-label="Open menu"
-        className="-ml-2 rounded-lg p-2 text-gray-600 hover:bg-gray-100"
+        className="-ml-2 rounded-md p-2 text-gray-600 hover:bg-gray-100"
       >
         <MenuIcon />
       </button>
@@ -24,13 +24,13 @@ export function MobileNav({ children }: { children: ReactNode }) {
         onClick={(event) => {
           if (event.target === event.currentTarget) ref.current?.close();
         }}
-        className="m-0 h-dvh max-h-none w-72 max-w-[85%] bg-white p-0 shadow-xl backdrop:bg-gray-900/50 open:flex open:flex-col"
+        className="m-0 h-dvh max-h-none w-64 max-w-[85%] bg-brand-800 p-0 shadow-xl backdrop:bg-gray-900/50"
       >
         <button
           type="button"
           onClick={() => ref.current?.close()}
           aria-label="Close menu"
-          className="absolute top-3 right-3 rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+          className="absolute top-3.5 right-3 rounded-md p-1.5 text-brand-200 hover:bg-white/10 hover:text-white"
         >
           <CloseIcon />
         </button>
