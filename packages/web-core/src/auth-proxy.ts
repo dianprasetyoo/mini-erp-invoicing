@@ -60,17 +60,21 @@ export async function authProxy(
 function redirectToLogin(request: NextRequest): NextResponse {
   const { basePath, pathname, search } = request.nextUrl;
   const next = `${basePath}${pathname}${search}`;
-  const location =
-    next === zonePaths.dashboard
-      ? zonePaths.login
-      : `${zonePaths.login}?next=${encodeURIComponent(next)}`;
+  const login = new URL(zonePaths.login, publicOrigin(request));
+  if (next !== zonePaths.dashboard) login.searchParams.set('next', next);
 
-  // a relative Location on purpose: behind the shell's rewrites this zone's own host isn't the
-  // one the browser sees. 303 turns a POST (server action) into a GET of the login page
-  const response = new NextResponse(null, {
-    status: request.method === 'GET' ? 307 : 303,
-    headers: { location },
-  });
+  // 303 turns a POST (server action) into a GET of the login page
+  const response = NextResponse.redirect(login, request.method === 'GET' ? 307 : 303);
   clearAuthCookies(response.cookies);
   return response;
+}
+
+// behind the shell's rewrites a zone sees its own host (localhost:3002); the origin the browser
+// uses comes in the x-forwarded-* headers the shell adds
+function publicOrigin(request: NextRequest): string {
+  const host = request.headers.get('x-forwarded-host');
+  if (!host) return request.nextUrl.origin;
+  const proto =
+    request.headers.get('x-forwarded-proto') ?? request.nextUrl.protocol.replace(':', '');
+  return `${proto}://${host}`;
 }

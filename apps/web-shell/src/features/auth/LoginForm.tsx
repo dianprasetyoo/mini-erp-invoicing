@@ -24,6 +24,7 @@ export function LoginForm({ next }: { next?: string }) {
           name="email"
           type="email"
           autoComplete="email"
+          placeholder="you@company.com"
           autoFocus
           defaultValue={state.email}
           invalid={!!state.fieldErrors?.email}
@@ -37,6 +38,7 @@ export function LoginForm({ next }: { next?: string }) {
           name="password"
           type="password"
           autoComplete="current-password"
+          placeholder="Enter your password"
           invalid={!!state.fieldErrors?.password}
           aria-describedby={state.fieldErrors?.password ? 'password-message' : undefined}
         />

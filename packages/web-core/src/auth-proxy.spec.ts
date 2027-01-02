@@ -4,8 +4,13 @@ import { fakeAccessToken, inSeconds } from '../test/tokens.js';
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from './auth-cookies.js';
 import { authProxy } from './auth-proxy.js';
 
-function request(path: string, cookies: Record<string, string> = {}, method = 'GET') {
-  const req = new NextRequest(`http://localhost:3002${path}`, { method });
+function request(
+  path: string,
+  cookies: Record<string, string> = {},
+  method = 'GET',
+  headers: Record<string, string> = {},
+) {
+  const req = new NextRequest(`http://localhost:3002${path}`, { method, headers });
   for (const [name, value] of Object.entries(cookies)) req.cookies.set(name, value);
   return req;
 }
@@ -49,13 +54,26 @@ describe('authProxy', () => {
     const response = await authProxy(request('/invoices/abc?tab=items'));
 
     expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe('/login?next=%2Finvoices%2Fabc%3Ftab%3Ditems');
+    expect(response.headers.get('location')).toBe(
+      'http://localhost:3002/login?next=%2Finvoices%2Fabc%3Ftab%3Ditems',
+    );
+  });
+
+  it('redirects to the origin the browser used when the shell forwarded the request', async () => {
+    const response = await authProxy(
+      request('/invoices', {}, 'GET', {
+        'x-forwarded-host': 'localhost:3000',
+        'x-forwarded-proto': 'http',
+      }),
+    );
+
+    expect(response.headers.get('location')).toBe('http://localhost:3000/login?next=%2Finvoices');
   });
 
   it('does not add ?next= for the dashboard itself', async () => {
     const response = await authProxy(request('/'));
 
-    expect(response.headers.get('location')).toBe('/login');
+    expect(response.headers.get('location')).toBe('http://localhost:3002/login');
   });
 
   it('refreshes an expired access token and hands the new one to this request too', async () => {
@@ -107,7 +125,7 @@ describe('authProxy', () => {
     );
 
     expect(response.status).toBe(307);
-    expect(response.headers.get('location')).toBe('/login?next=%2Finvoices');
+    expect(response.headers.get('location')).toBe('http://localhost:3002/login?next=%2Finvoices');
     expect(response.headers.getSetCookie().join('\n')).toContain(`${REFRESH_TOKEN_COOKIE}=;`);
   });
 
