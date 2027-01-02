@@ -32,8 +32,10 @@ const services = [
   { description: 'Cargo insurance', unitPrice: 975_000 },
 ];
 
-// status and how many days ago the invoice was issued, oldest first
-const plan: [InvoiceStatus, number][] = [
+// status, how many days ago the invoice was issued and, for paid ones, how many days after issuing
+// it was paid; oldest first. The last rows are this month's work: a few payments that came in
+// yesterday and today, and fresh invoices that went out
+const plan: [InvoiceStatus, number, number?][] = [
   ['PAID', 170],
   ['PAID', 150],
   ['CANCELLED', 140],
@@ -50,14 +52,19 @@ const plan: [InvoiceStatus, number][] = [
   ['SENT', 41],
   ['CANCELLED', 30],
   ['PAID', 26],
+  ['PAID', 24, 23],
   ['SENT', 20],
+  ['PAID', 16, 16],
   ['SENT', 15],
+  ['PAID', 12, 11],
   ['SENT', 10],
   ['DRAFT', 8],
   ['SENT', 6],
   ['DRAFT', 4],
   ['DRAFT', 3],
+  ['SENT', 2],
   ['DRAFT', 1],
+  ['SENT', 1],
   ['DRAFT', 0],
 ];
 
@@ -70,7 +77,7 @@ async function main(): Promise<void> {
   // delete and recreate only the seeded invoices, so the seed can run again without touching real data
   await prisma.invoice.deleteMany({ where: { id: { in: ids } } });
 
-  for (const [i, [status, age]] of plan.entries()) {
+  for (const [i, [status, age, paidAfter]] of plan.entries()) {
     // the archived customer only has old invoices
     const customer = customers[age > 100 && i % 3 === 0 ? 9 : i % 9]!;
     const createdById = i % 2 === 0 ? ADMIN_ID : STAFF_ID;
@@ -102,7 +109,7 @@ async function main(): Promise<void> {
       history.push({
         fromStatus: 'SENT',
         toStatus: 'PAID',
-        changedAt: new Date(issueDate.getTime() + Math.min(age, 20) * DAY),
+        changedAt: new Date(issueDate.getTime() + (paidAfter ?? Math.min(age, 20)) * DAY),
         note: 'Paid by bank transfer',
       });
     }
