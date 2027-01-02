@@ -32,5 +32,6 @@ export {
   TableHeader,
   TableRow,
 } from './components/Table.js';
+export { type TabItem, Tabs, type TabsProps } from './components/Tabs.js';
 export { Textarea, type TextareaProps } from './components/Textarea.js';
 export { type ToastMessage, ToastProvider, type ToastTone, useToast } from './components/Toast.js';
