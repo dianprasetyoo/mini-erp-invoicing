@@ -17,6 +17,14 @@
       "types": "./dist/config.d.ts",
       "default": "./dist/config.js"
     },
+    "./format": {
+      "types": "./dist/format.d.ts",
+      "default": "./dist/format.js"
+    },
+    "./proxy": {
+      "types": "./dist/auth-proxy.d.ts",
+      "default": "./dist/auth-proxy.js"
+    },
     "./zones": {
       "types": "./dist/zones.d.ts",
       "default": "./dist/zones.js"
