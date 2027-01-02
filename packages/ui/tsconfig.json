@@ -1,0 +1,4 @@
+{
+  "extends": "@mini-erp/config/tsconfig/react-library.json",
+  "include": ["src"]
+}
