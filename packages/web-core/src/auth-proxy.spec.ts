@@ -70,6 +70,15 @@ describe('authProxy', () => {
     expect(response.headers.get('location')).toBe('http://localhost:3000/login?next=%2Finvoices');
   });
 
+  it('remembers the root of a zone with a basePath without a trailing slash', async () => {
+    const req = new NextRequest('http://localhost:3001/customers', {
+      nextConfig: { basePath: '/customers' },
+    });
+    const response = await authProxy(req);
+
+    expect(response.headers.get('location')).toBe('http://localhost:3001/login?next=%2Fcustomers');
+  });
+
   it('does not add ?next= for the dashboard itself', async () => {
     const response = await authProxy(request('/'));
 

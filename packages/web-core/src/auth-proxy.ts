@@ -59,7 +59,8 @@ export async function authProxy(
 
 function redirectToLogin(request: NextRequest): NextResponse {
   const { basePath, pathname, search } = request.nextUrl;
-  const next = `${basePath}${pathname}${search}`;
+  // a zone's own root is "/" after its basePath; send people back to /customers, not /customers/
+  const next = `${basePath}${basePath && pathname === '/' ? '' : pathname}${search}`;
   const login = new URL(zonePaths.login, publicOrigin(request));
   if (next !== zonePaths.dashboard) login.searchParams.set('next', next);
 
