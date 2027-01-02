@@ -1,10 +1,9 @@
-import { Card, CardContent, CardHeader } from '@mini-erp/ui';
+import type { Metadata } from 'next';
+import { CustomerList } from '@/features/customers/CustomerList';
+import { parseListParams } from '@/features/customers/list-params';
 
-export default function CustomersPage() {
-  return (
-    <Card>
-      <CardHeader title="Customers" description="The customer list comes next." />
-      <CardContent className="text-sm text-gray-600">Served by the customers zone.</CardContent>
-    </Card>
-  );
+export const metadata: Metadata = { title: 'Customers' };
+
+export default async function CustomersPage({ searchParams }: PageProps<'/'>) {
+  return <CustomerList params={parseListParams(await searchParams)} />;
 }
