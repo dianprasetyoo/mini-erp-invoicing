@@ -21,6 +21,10 @@
       "types": "./dist/format.d.ts",
       "default": "./dist/format.js"
     },
+    "./nav-badges": {
+      "types": "./dist/nav-badges.d.ts",
+      "default": "./dist/nav-badges.js"
+    },
     "./permissions": {
       "types": "./dist/permissions.d.ts",
       "default": "./dist/permissions.js"
