@@ -9,6 +9,10 @@
       "types": "./dist/api/index.d.ts",
       "default": "./dist/api/index.js"
     },
+    "./app-layout": {
+      "types": "./dist/AppLayout.d.ts",
+      "default": "./dist/AppLayout.js"
+    },
     "./auth-cookies": {
       "types": "./dist/auth-cookies.d.ts",
       "default": "./dist/auth-cookies.js"
@@ -54,6 +58,7 @@
   },
   "dependencies": {
     "@mini-erp/contracts": "workspace:*",
+    "@mini-erp/ui": "workspace:*",
     "server-only": "^0.0.1"
   },
   "peerDependencies": {

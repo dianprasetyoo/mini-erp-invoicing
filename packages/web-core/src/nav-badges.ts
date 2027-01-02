@@ -3,18 +3,17 @@ import { type InvoiceCounts, Permission } from '@mini-erp/contracts';
 import { updateTag } from 'next/cache';
 import { cache } from 'react';
 import { api } from './api/server-api.js';
+import type { NavBadges } from './nav-badges-types.js';
 import { can } from './permissions.js';
 import { getSession } from './session.js';
+
+export type { NavBadges } from './nav-badges-types.js';
 
 export const INVOICE_COUNTS_TAG = 'invoice-counts';
 
 // the badge is on every page of every zone, so it's cached briefly; the cache key includes the
 // authorization header, so users never share an entry
 const NAV_BADGES_REVALIDATE_SEC = 60;
-
-export interface NavBadges {
-  overdueInvoices?: number;
-}
 
 export const getNavBadges = cache(async (): Promise<NavBadges> => {
   if (!can(await getSession(), Permission.INVOICE_READ)) return {};
