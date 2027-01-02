@@ -18,12 +18,24 @@ describe('StatsService', () => {
         { status: 'SENT', count: 3, amount: d('4500000.50') },
         { status: 'DRAFT', count: 1, amount: d('0') },
       ]),
-      overdue: vi.fn().mockResolvedValue({ count: 1, amount: d('1500000') }),
+      overdueByDueDate: vi
+        .fn()
+        .mockResolvedValue([
+          { dueDate: new Date('2027-03-01T00:00:00.000Z'), count: 1, amount: d('1500000') },
+        ]),
       paidRevenueByMonth: vi.fn().mockResolvedValue([
         { month: '2027-01', revenue: d('1000000') },
         { month: '2027-03', revenue: d('2000000') },
       ]),
       recent: vi.fn().mockResolvedValue([]),
+      topPaidCustomers: vi.fn().mockResolvedValue([
+        {
+          customerId: '0190a0b0-0000-7000-8000-000000000001',
+          customerName: 'PT Samudra',
+          paidInvoiceCount: 2,
+          revenue: d('3000000'),
+        },
+      ]),
     };
     service = new StatsService(repo as unknown as StatsRepository);
   });
@@ -49,8 +61,9 @@ describe('StatsService', () => {
   it('counts overdue from the start of today (UTC)', async () => {
     const stats = await service.summary();
 
-    expect(repo.overdue).toHaveBeenCalledWith(new Date('2027-03-15T00:00:00.000Z'));
-    expect(stats.overdue).toEqual({ count: 1, amount: '1500000.00' });
+    expect(repo.overdueByDueDate).toHaveBeenCalledWith(new Date('2027-03-15T00:00:00.000Z'));
+    expect(stats.overdue).toMatchObject({ count: 1, amount: '1500000.00' });
+    expect(stats.overdue.aging[0]).toEqual({ bucket: '1-30', count: 1, amount: '1500000.00' });
   });
 
   it('shows six months of revenue with empty months as zero', async () => {
@@ -73,9 +86,24 @@ describe('StatsService', () => {
     expect(repo.recent).toHaveBeenCalledWith(5);
   });
 
+  it('returns the top five paying customers with money as strings', async () => {
+    const stats = await service.summary();
+
+    expect(repo.topPaidCustomers).toHaveBeenCalledWith(5);
+    expect(stats.topCustomers).toEqual([
+      {
+        customerId: '0190a0b0-0000-7000-8000-000000000001',
+        customerName: 'PT Samudra',
+        paidInvoiceCount: 2,
+        revenue: '3000000.00',
+      },
+    ]);
+  });
+
   it('works on an empty database', async () => {
     repo.totalsByStatus.mockResolvedValue([]);
-    repo.overdue.mockResolvedValue({ count: 0, amount: d('0') });
+    repo.overdueByDueDate.mockResolvedValue([]);
+    repo.topPaidCustomers.mockResolvedValue([]);
     repo.paidRevenueByMonth.mockResolvedValue([]);
 
     const stats = await service.summary();
@@ -86,6 +114,7 @@ describe('StatsService', () => {
       outstanding: '0.00',
       overdue: { count: 0, amount: '0.00' },
       recentInvoices: [],
+      topCustomers: [],
     });
     expect(stats.revenueTrend.every((month) => month.revenue === '0.00')).toBe(true);
   });

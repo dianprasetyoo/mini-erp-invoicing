@@ -36,7 +36,15 @@ export class DashboardController {
         countByStatus: { DRAFT: 5, SENT: 7, PAID: 10, CANCELLED: 3 },
         revenue: '207275000.00',
         outstanding: '169350000.00',
-        overdue: { count: 3, amount: '80575000.00' },
+        overdue: {
+          count: 3,
+          amount: '80575000.00',
+          aging: [
+            { bucket: '1-30', count: 3, amount: '80575000.00' },
+            { bucket: '31-60', count: 0, amount: '0.00' },
+            { bucket: '61+', count: 0, amount: '0.00' },
+          ],
+        },
         revenueTrend: [
           { month: '2026-12', revenue: '81700000.00' },
           { month: '2027-01', revenue: '0.00' },
@@ -53,6 +61,14 @@ export class DashboardController {
             dueDate: '2027-01-31',
             totalAmount: '4500000.00',
             createdAt: '2027-01-01T00:00:00.000Z',
+          },
+        ],
+        topCustomers: [
+          {
+            customerId: '01940000-0000-7000-8001-000000000007',
+            customerName: 'CV Laut Biru',
+            paidInvoiceCount: 2,
+            revenue: '61925000.00',
           },
         ],
         customers: { active: 9, archived: 1 },
