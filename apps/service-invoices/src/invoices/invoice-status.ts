@@ -56,6 +56,6 @@ function needsItems(from: InvoiceStatus, to: InvoiceStatus): boolean {
 }
 
 // due_date is a DATE column, so compare calendar days (UTC) and ignore the time
-function startOfDay(date: Date): number {
+export function startOfDay(date: Date): number {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }

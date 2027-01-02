@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ErrorCode,
+  type InvoiceCounts,
   type InvoiceDetail,
   InvoiceStatus,
   type InvoiceStatusChange,
@@ -14,11 +15,11 @@ import { InvoicesRepository, type LockedInvoice } from './invoices.repository.js
 import type { ChangeStatusDto } from './dto/change-status.dto.js';
 import type { CreateInvoiceItemDto } from './dto/create-invoice-item.dto.js';
 import type { CreateInvoiceDto } from './dto/create-invoice.dto.js';
-import type { ListInvoicesQueryDto } from './dto/list-invoices.query.js';
+import type { InvoiceFiltersQueryDto, ListInvoicesQueryDto } from './dto/list-invoices.query.js';
 import type { UpdateInvoiceItemDto } from './dto/update-invoice-item.dto.js';
 import type { UpdateInvoiceDto } from './dto/update-invoice.dto.js';
 import { parseInvoiceNumber } from './invoice-number.js';
-import { assertEditable, assertTransition } from './invoice-status.js';
+import { assertEditable, assertTransition, startOfDay } from './invoice-status.js';
 import {
   type InvoiceWithItems,
   toInvoiceDetail,
@@ -146,17 +147,37 @@ export class InvoicesService {
   }
 
   async list(query: ListInvoicesQueryDto): Promise<Paginated<InvoiceSummary>> {
+    const today = new Date();
+    const where = buildWhere(query);
+    if (query.status) where.status = query.status;
+    // overdue isn't stored, it's SENT + a due date before today; with another status it's empty
+    if (query.overdue) where.AND = [overdueWhere(today)];
+
     const { rows, total } = await this.invoices.findMany({
-      where: buildWhere(query),
+      where,
       orderBy: { [query.sort]: query.order },
       ...toSkipTake(query),
     });
-    const today = new Date();
     return paginate(
       rows.map((row) => toInvoiceSummary(row, today)),
       total,
       query,
     );
+  }
+
+  async counts(filters: InvoiceFiltersQueryDto): Promise<InvoiceCounts> {
+    const where = buildWhere(filters);
+    const [byStatus, overdue] = await Promise.all([
+      this.invoices.countByStatus(where),
+      this.invoices.count({ ...where, AND: [overdueWhere(new Date())] }),
+    ]);
+
+    const counts = { all: 0, DRAFT: 0, SENT: 0, PAID: 0, CANCELLED: 0, overdue };
+    for (const { status, count } of byStatus) {
+      counts[status] = count;
+      counts.all += count;
+    }
+    return counts;
   }
 
   // runs one item change on a locked DRAFT invoice and saves the new total with it;
@@ -215,11 +236,14 @@ export class InvoicesService {
   }
 }
 
-function buildWhere(query: ListInvoicesQueryDto): Prisma.InvoiceWhereInput {
-  const { search, status, customerId, issueDateFrom, issueDateTo } = query;
+function overdueWhere(today: Date): Prisma.InvoiceWhereInput {
+  return { status: InvoiceStatus.SENT, dueDate: { lt: new Date(startOfDay(today)) } };
+}
+
+function buildWhere(filters: InvoiceFiltersQueryDto): Prisma.InvoiceWhereInput {
+  const { search, customerId, issueDateFrom, issueDateTo } = filters;
   const where: Prisma.InvoiceWhereInput = {};
 
-  if (status) where.status = status;
   if (customerId) where.customerId = customerId;
   if (issueDateFrom || issueDateTo) {
     where.issueDate = {

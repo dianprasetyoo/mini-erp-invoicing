@@ -40,3 +40,6 @@ export interface InvoiceDetail extends InvoiceSummary {
   // lets the UI pick buttons without knowing the transition rules
   allowedTransitions: InvoiceStatus[];
 }
+
+// numbers for the status tabs and the sidebar badge; overdue is a subset of SENT
+export type InvoiceCounts = Record<InvoiceStatus | 'all' | 'overdue', number>;

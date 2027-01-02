@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../generated/prisma/client.js';
 import type { CustomersClient } from './customers.client.js';
@@ -88,6 +89,8 @@ describe('InvoicesService', () => {
   let repo: {
     create: ReturnType<typeof vi.fn>;
     findMany: ReturnType<typeof vi.fn>;
+    countByStatus: ReturnType<typeof vi.fn>;
+    count: ReturnType<typeof vi.fn>;
     findById: ReturnType<typeof vi.fn>;
     updateDraft: ReturnType<typeof vi.fn>;
     withLock: ReturnType<typeof vi.fn>;
@@ -111,6 +114,8 @@ describe('InvoicesService', () => {
     repo = {
       create: vi.fn((data: Prisma.InvoiceCreateInput) => Promise.resolve(savedRow(data))),
       findMany: vi.fn().mockResolvedValue({ rows: [], total: 0 }),
+      countByStatus: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
       findById: vi.fn(),
       updateDraft: vi.fn().mockResolvedValue(true),
       withLock: vi.fn((work: (l: typeof lock) => Promise<unknown>) => work(lock)),
@@ -264,12 +269,61 @@ describe('InvoicesService', () => {
       });
     });
 
+    it('keeps only SENT invoices due before today when overdue=true', async () => {
+      await list({ overdue: 'true', customerId: 'c1' });
+
+      expect(whereOf()).toEqual({
+        customerId: 'c1',
+        AND: [{ status: 'SENT', dueDate: { lt: new Date('2027-01-10T00:00:00.000Z') } }],
+      });
+    });
+
+    it('rejects an overdue value that is not true or false', async () => {
+      const query = plainToInstance(ListInvoicesQueryDto, { overdue: 'maybe' });
+
+      expect(await validate(query)).toHaveLength(1);
+    });
+
+    it('ignores overdue=false', async () => {
+      await list({ overdue: 'false' });
+
+      expect(whereOf()).toEqual({});
+    });
+
     it('returns pagination meta', async () => {
       repo.findMany.mockResolvedValue({ rows: [], total: 45 });
 
       const result = await list({ page: '2', limit: '20' });
 
       expect(result.meta).toEqual({ page: 2, limit: 20, total: 45, totalPages: 3 });
+    });
+  });
+
+  describe('counts', () => {
+    it('counts each status, the total and overdue', async () => {
+      repo.countByStatus.mockResolvedValue([
+        { status: 'SENT', count: 7 },
+        { status: 'PAID', count: 10 },
+      ]);
+      repo.count.mockResolvedValue(3);
+
+      const counts = await service.counts({});
+
+      expect(counts).toEqual({ all: 17, DRAFT: 0, SENT: 7, PAID: 10, CANCELLED: 0, overdue: 3 });
+    });
+
+    it('applies the same filters to every number', async () => {
+      await service.counts({ search: 'laut', issueDateFrom: '2027-01-01' });
+
+      const filters = {
+        issueDate: { gte: new Date('2027-01-01') },
+        OR: [{ customerName: { contains: 'laut', mode: 'insensitive' } }],
+      };
+      expect(repo.countByStatus).toHaveBeenCalledWith(filters);
+      expect(repo.count).toHaveBeenCalledWith({
+        ...filters,
+        AND: [{ status: 'SENT', dueDate: { lt: new Date('2027-01-10T00:00:00.000Z') } }],
+      });
     });
   });
 

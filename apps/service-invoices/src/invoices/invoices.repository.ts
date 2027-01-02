@@ -106,6 +106,21 @@ export class InvoicesRepository {
     return invoice?.history ?? null;
   }
 
+  async countByStatus(
+    where: Prisma.InvoiceWhereInput,
+  ): Promise<{ status: InvoiceStatus; count: number }[]> {
+    const groups = await this.prisma.invoice.groupBy({
+      by: ['status'],
+      where,
+      _count: { _all: true },
+    });
+    return groups.map((group) => ({ status: group.status, count: group._count._all }));
+  }
+
+  count(where: Prisma.InvoiceWhereInput): Promise<number> {
+    return this.prisma.invoice.count({ where });
+  }
+
   async findMany(params: {
     where: Prisma.InvoiceWhereInput;
     orderBy: Prisma.InvoiceOrderByWithRelationInput;

@@ -30,11 +30,12 @@ import { ChangeStatusDto } from './dto/change-status.dto.js';
 import { CreateInvoiceItemDto } from './dto/create-invoice-item.dto.js';
 import { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import {
+  InvoiceCountsResponse,
   InvoiceDetailResponse,
   InvoiceListResponse,
   InvoiceStatusChangeResponse,
 } from './dto/invoice.response.js';
-import { ListInvoicesQueryDto } from './dto/list-invoices.query.js';
+import { InvoiceFiltersQueryDto, ListInvoicesQueryDto } from './dto/list-invoices.query.js';
 import { UpdateInvoiceItemDto } from './dto/update-invoice-item.dto.js';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto.js';
 import { InvoicesService } from './invoices.service.js';
@@ -72,6 +73,19 @@ export class InvoicesController {
   @ApiBadRequestResponse({ description: 'Invalid query parameters' })
   list(@Query() query: ListInvoicesQueryDto): Promise<InvoiceListResponse> {
     return this.invoices.list(query);
+  }
+
+  // declared before :id so "counts" isn't read as an invoice id
+  @Get('counts')
+  @RequirePermission(Permission.INVOICE_READ)
+  @ApiOperation({
+    summary: 'Invoice counts per status plus overdue, for tabs and badges',
+    description: 'Takes the same filters as the list, except status.',
+  })
+  @ApiOkResponse({ type: InvoiceCountsResponse })
+  @ApiBadRequestResponse({ description: 'Invalid query parameters' })
+  counts(@Query() filters: InvoiceFiltersQueryDto): Promise<InvoiceCountsResponse> {
+    return this.invoices.counts(filters);
   }
 
   @Get(':id')

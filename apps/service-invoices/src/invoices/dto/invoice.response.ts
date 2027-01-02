@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   INVOICE_STATUSES,
+  type InvoiceCounts,
   type InvoiceDetail,
   type InvoiceItem,
   type InvoiceStatus,
@@ -87,6 +88,29 @@ export class InvoiceListResponse implements Paginated<InvoiceSummary> {
 
   @ApiProperty({ type: PaginationMetaResponse })
   meta!: PaginationMetaResponse;
+}
+
+export class InvoiceCountsResponse implements InvoiceCounts {
+  @ApiProperty({ example: 25 })
+  all!: number;
+
+  @ApiProperty({ example: 5 })
+  DRAFT!: number;
+
+  @ApiProperty({ example: 7 })
+  SENT!: number;
+
+  @ApiProperty({ example: 10 })
+  PAID!: number;
+
+  @ApiProperty({ example: 3 })
+  CANCELLED!: number;
+
+  @ApiProperty({
+    example: 3,
+    description: 'SENT invoices past their due date, also counted in SENT',
+  })
+  overdue!: number;
 }
 
 export class InvoiceStatusChangeResponse implements InvoiceStatusChange {
