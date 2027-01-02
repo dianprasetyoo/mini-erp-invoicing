@@ -5,14 +5,16 @@
   "description": "Shared TypeScript, ESLint, Prettier and Tailwind configuration",
   "type": "module",
   "exports": {
-    "./tsconfig/*.json": "./tsconfig/*.json",
     "./eslint/base": "./eslint/base.js",
+    "./eslint/next": "./eslint/next.js",
     "./eslint/node": "./eslint/node.js",
     "./prettier": "./prettier/index.json",
-    "./tailwind/theme.css": "./tailwind/theme.css"
+    "./tailwind/theme.css": "./tailwind/theme.css",
+    "./tsconfig/*.json": "./tsconfig/*.json"
   },
   "dependencies": {
     "@eslint/js": "^10.0.1",
+    "eslint-config-next": "^16.5.3",
     "eslint-config-prettier": "^10.2.0",
     "globals": "^17.15.1",
     "typescript-eslint": "^8.79.0"

@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@mini-erp/config/tailwind/theme.css';
+
+/* the shared components' classes live in their source, so Tailwind has to scan it */
+@source '../../../packages/ui/src';
