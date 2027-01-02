@@ -21,9 +21,17 @@
       "types": "./dist/format.d.ts",
       "default": "./dist/format.js"
     },
+    "./permissions": {
+      "types": "./dist/permissions.d.ts",
+      "default": "./dist/permissions.js"
+    },
     "./proxy": {
       "types": "./dist/auth-proxy.d.ts",
       "default": "./dist/auth-proxy.js"
+    },
+    "./session": {
+      "types": "./dist/session.d.ts",
+      "default": "./dist/session.js"
     },
     "./zones": {
       "types": "./dist/zones.d.ts",
@@ -45,11 +53,13 @@
     "server-only": "^0.0.1"
   },
   "peerDependencies": {
-    "next": "^16.5.0"
+    "next": "^16.5.0",
+    "react": "^19.3.0"
   },
   "devDependencies": {
     "@mini-erp/config": "workspace:*",
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "eslint": "^10.17.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
