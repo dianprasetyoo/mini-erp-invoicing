@@ -38,7 +38,13 @@ const dateTime = new Intl.DateTimeFormat(LOCALE, {
   minute: '2-digit',
   timeZone: TIME_ZONE,
 });
-const month = new Intl.DateTimeFormat(LOCALE, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+// en-US, because en-ID writes September as "Sept" and the chart's month labels would be uneven
+const month = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const monthShort = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 
 // money arrives as a decimal string and Intl formats strings exactly, so no float rounding;
 // cents are only shown when there are some
@@ -68,4 +74,9 @@ export function formatDateTime(value: IsoDateTime): string {
 // 2027-01 → Jan 2027, for the revenue chart
 export function formatMonth(value: string): string {
   return month.format(new Date(`${value}-01T00:00:00.000Z`));
+}
+
+// 2027-01 → Jan
+export function formatMonthShort(value: string): string {
+  return monthShort.format(new Date(`${value}-01T00:00:00.000Z`));
 }

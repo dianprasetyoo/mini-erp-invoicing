@@ -25,6 +25,10 @@
       "types": "./dist/format.d.ts",
       "default": "./dist/format.js"
     },
+    "./invoice-status-badge": {
+      "types": "./dist/InvoiceStatusBadge.d.ts",
+      "default": "./dist/InvoiceStatusBadge.js"
+    },
     "./nav-badges": {
       "types": "./dist/nav-badges.d.ts",
       "default": "./dist/nav-badges.js"

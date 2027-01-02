@@ -5,6 +5,7 @@ import {
   formatMoney,
   formatMoneyCompact,
   formatMonth,
+  formatMonthShort,
   formatNumber,
 } from './format.js';
 
@@ -44,5 +45,7 @@ describe('other formatters', () => {
 
   it('names chart months', () => {
     expect(formatMonth('2026-08')).toBe('Aug 2026');
+    expect(formatMonth('2026-09')).toBe('Sep 2026');
+    expect(formatMonthShort('2027-01')).toBe('Jan');
   });
 });
