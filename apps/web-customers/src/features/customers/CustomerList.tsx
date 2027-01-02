@@ -1,43 +1,55 @@
-import { Card, EmptyState, Pagination, UsersIcon } from '@mini-erp/ui';
+'use client';
+
+import { Button, Card, cn, EmptyState, Pagination, UsersIcon } from '@mini-erp/ui';
 import { formatNumber } from '@mini-erp/web-core/format';
-import Link from 'next/link';
 import { CustomerFilters } from './CustomerFilters';
 import { CustomerTable } from './CustomerTable';
-import { getCustomers } from './get-customers';
-import { type CustomerListParams, listHref } from './list-params';
+import { listQuery } from './list-params';
+import { useCustomerList } from './use-customer-list';
 
-export async function CustomerList({ params }: { params: CustomerListParams }) {
-  const { data, meta } = await getCustomers(params);
+export function CustomerList() {
+  const { params, query, navigate } = useCustomerList();
+  const { data, isError, isFetching, refetch } = query;
   const filtered = params.search !== '';
 
   return (
     <Card>
-      <CustomerFilters params={params} />
+      <CustomerFilters params={params} onChange={navigate} />
 
-      {data.length > 0 ? (
-        <>
+      {!data && isError ? (
+        <EmptyState
+          title="The customers couldn't be loaded"
+          description="The server didn't answer in time."
+          action={<Button onClick={() => void refetch()}>Try again</Button>}
+        />
+      ) : !data ? null : data.data.length > 0 ? (
+        <div
+          aria-busy={isFetching}
+          className={cn('transition-opacity', isFetching && 'opacity-60')}
+        >
           <p className="px-5 pt-3 pb-1 text-xs text-gray-500">
             {filtered
-              ? `${formatNumber(meta.total)} ${meta.total === 1 ? 'match' : 'matches'} for “${params.search}”`
-              : `${formatNumber(meta.total)} ${meta.total === 1 ? 'customer' : 'customers'}`}
+              ? `${formatNumber(data.meta.total)} ${data.meta.total === 1 ? 'match' : 'matches'} for “${params.search}”`
+              : `${formatNumber(data.meta.total)} ${data.meta.total === 1 ? 'customer' : 'customers'}`}
           </p>
-          <CustomerTable customers={data} />
+          <CustomerTable customers={data.data} />
           <Pagination
-            page={meta.page}
-            totalPages={meta.totalPages}
-            total={meta.total}
-            hrefFor={(page) => listHref(params, { page })}
+            page={data.meta.page}
+            totalPages={data.meta.totalPages}
+            total={data.meta.total}
+            hrefFor={(page) => `/${listQuery(params, { page })}`}
+            onNavigate={(page) => navigate({ page })}
             className="border-t border-gray-100"
           />
-        </>
-      ) : meta.total > 0 ? (
+        </div>
+      ) : data.meta.total > 0 ? (
         // a page number past the end, e.g. from an old link
         <EmptyState
           title="This page is empty"
-          description={
-            <Link href={listHref(params, { page: 1 })} className="text-brand-600 hover:underline">
+          action={
+            <Button variant="secondary" onClick={() => navigate({ page: 1 })}>
               Go to the first page
-            </Link>
+            </Button>
           }
         />
       ) : filtered ? (

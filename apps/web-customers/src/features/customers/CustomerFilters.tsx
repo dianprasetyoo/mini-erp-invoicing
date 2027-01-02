@@ -1,43 +1,44 @@
 'use client';
 
 import { Input, Select } from '@mini-erp/ui';
-import Form from 'next/form';
-import { useRef } from 'react';
-import type { CustomerListParams } from './list-params';
-import { SORT_OPTIONS } from './sort-options';
+import type { FormEvent } from 'react';
+import { type CustomerListParams, SORT_OPTIONS } from './list-params';
 
-// a GET form: the filters live in the URL, so they survive a reload and can be shared
-export function CustomerFilters({ params }: { params: CustomerListParams }) {
-  const form = useRef<HTMLFormElement>(null);
-  const submit = () => form.current?.requestSubmit();
+interface CustomerFiltersProps {
+  params: CustomerListParams;
+  onChange: (changes: Partial<CustomerListParams>) => void;
+}
+
+export function CustomerFilters({ params, onChange }: CustomerFiltersProps) {
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const search = String(new FormData(event.currentTarget).get('search') ?? '').trim();
+    onChange({ search, page: 1 });
+  };
 
   return (
-    <Form
-      ref={form}
-      action="/"
-      className="flex flex-col gap-3 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center"
-    >
-      <div className="sm:max-w-sm sm:flex-1">
+    <div className="flex flex-col gap-3 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center">
+      <form role="search" onSubmit={submitSearch} className="sm:max-w-sm sm:flex-1">
         <label htmlFor="search" className="sr-only">
           Search customers
         </label>
+        {/* keyed on the value, so going back in history refills the box */}
         <Input
+          key={params.search}
           id="search"
           name="search"
           type="search"
           defaultValue={params.search}
           placeholder="Search name, email, phone or code"
         />
-      </div>
+      </form>
 
       <div className="flex items-center gap-3 sm:ml-auto">
         <label className="flex items-center gap-2 text-sm whitespace-nowrap text-gray-600">
           <input
             type="checkbox"
-            name="archived"
-            value="1"
-            defaultChecked={params.archived}
-            onChange={submit}
+            checked={params.archived}
+            onChange={(event) => onChange({ archived: event.target.checked, page: 1 })}
             className="size-4 rounded border-gray-300 accent-brand-600"
           />
           Show archived
@@ -47,9 +48,10 @@ export function CustomerFilters({ params }: { params: CustomerListParams }) {
         </label>
         <Select
           id="sort"
-          name="sort"
-          defaultValue={params.sort}
-          onChange={submit}
+          value={params.sort}
+          onChange={(event) =>
+            onChange({ sort: event.target.value as CustomerListParams['sort'], page: 1 })
+          }
           className="w-auto"
         >
           {Object.entries(SORT_OPTIONS).map(([value, option]) => (
@@ -59,6 +61,6 @@ export function CustomerFilters({ params }: { params: CustomerListParams }) {
           ))}
         </Select>
       </div>
-    </Form>
+    </div>
   );
 }

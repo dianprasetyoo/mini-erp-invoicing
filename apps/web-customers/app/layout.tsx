@@ -1,3 +1,4 @@
+import { QueryProvider } from '@mini-erp/web-core/query';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import type { ReactNode } from 'react';
@@ -12,7 +13,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={inter.variable}>
-      <body className="bg-gray-50 font-sans text-gray-900 antialiased">{children}</body>
+      <body className="bg-gray-50 font-sans text-gray-900 antialiased">
+        <QueryProvider>{children}</QueryProvider>
+      </body>
     </html>
   );
 }
